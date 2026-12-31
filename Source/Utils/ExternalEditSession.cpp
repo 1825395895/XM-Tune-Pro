@@ -450,6 +450,12 @@ juce::File ExternalEditSession::findStandaloneExecutable()
     }
 
 #if JUCE_MAC
+    for (const auto* appName : { "XM Tune Pro.app", "XM OpenTune.app" }) {
+        const auto app = juce::File("/Applications").getChildFile(appName);
+        if (app.exists()) return app;
+        const auto user = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Applications").getChildFile(appName);
+        if (user.exists()) return user;
+    }
     const juce::File systemApp("/Applications/OpenTune.app");
     if (systemApp.exists())
         return systemApp;

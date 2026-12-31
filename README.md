@@ -1,4 +1,6 @@
-# XM OpenTune 1.0.0
+# XM Tune Pro 1.0.0
+
+[XM Tune Pro](https://github.com/1825395895/XM-Tune-Pro) 永久免费。安装、首次启动、音频处理和工程恢复均无需登录、购买或激活，也不依赖下载工具。
 
 XM Audio 小名基于 [OpenTune](https://github.com/YuFeng926/OpenTune) 的独立改良版。公开源码用于普通 AU、VST3 和独立版。发行安装包另含未公开的插件格式和宿主集成，本仓无法完整重建发行件。没有安装程序、模型、音频素材或 SDK。
 
@@ -12,7 +14,7 @@ XM Audio 小名基于 [OpenTune](https://github.com/YuFeng926/OpenTune) 的独�
 | 节奏、收音及旋律计算 | [ChoirAlignment.h](Source/Plugin/ChoirAlignment.h)、[StudioRhythm.inc](Source/Plugin/StudioRhythm.inc)、[TailTiming.h](Source/Plugin/TailTiming.h) |
 | 曲线优化 | [ChoirContour.h](Source/Standalone/UI/PianoRoll/ChoirContour.h) |
 
-2026-12-31 修订。基于 OpenTune 1.8.13 的 XM OTKey 改良分支，包含多声部编辑、分组、按键操作、显式音高写入后的异步结果保护、过期提示清理和收音边界重复对齐修正。产品独立编号为 1.0.0。保留 XmAu / XOt1。公开工程将依赖移至仓外，整理 JUCE 补丁、独立测试脚本及个别测试注释。
+2026-12-31 改名为 XM Tune Pro，版本仍为 1.0.0。基于 OpenTune 1.8.13 的 XM OTKey 改良分支，包含多声部编辑、分组、按键操作、显式音高写入后的异步结果保护、过期提示清理和收音边界重复对齐修正。产品独立编号为 1.0.0。保留 XmAu / XOt1。独立版沿用改名前的设置目录，macOS 外部编辑保留旧应用查找路径。OpenTune 与 OpenDyne 在编辑器中也表示两种编辑模式。公开工程将依赖移至仓外，整理 JUCE 补丁、独立测试脚本及个别测试注释。
 
 ## 在 Apple 芯片 Mac 上构建 VST3
 
@@ -43,10 +45,11 @@ cmake -S . -B "$b" -G Ninja -DXM_DEPS="$XM_DEPS" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DOPENTUNE_BUILD_TESTS=ON
 cmake --build "$b" --target OpenTunePlayHeadStateTests OpenTuneVst3ProcessorStateCodecTests OpenTuneStandaloneProcessorStateCodecTests OpenTune_VST3 -j 5
+python3 Tests/CheckMacIdentity.py "$b"
 ctest --test-dir "$b" -R 'PlayHeadStateTests|ProcessorStateCodecTests' --output-on-failure
 ```
 
-产物在 `$b/OpenTune_artefacts/Release/VST3/`。同一配置也可构建 `OpenTuneAU_AU` 和 `OpenTuneStandalone_Standalone`。以上检查覆盖播放头和两类状态编解码。
+产物在 `$b/OpenTune_artefacts/Release/VST3/`。同一配置也可构建 `OpenTuneAU_AU` 和 `OpenTuneStandalone_Standalone`。以上检查覆盖宿主标识、播放头和两类状态编解码。
 
 ## 其他目标与许可
 

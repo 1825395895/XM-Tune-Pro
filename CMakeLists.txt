@@ -431,11 +431,11 @@ set(OPENTUNE_PLUGIN_COMMON_ARGS
     COMPANY_EMAIL ""
     PLUGIN_MANUFACTURER_CODE XmAu
     PLUGIN_CODE XOt1
-    PRODUCT_NAME "XM OpenTune"
+    PRODUCT_NAME "XM Tune Pro"
     BUNDLE_ID "cn.xmaudio.xmopentune"
     VERSION "${PROJECT_VERSION}"
-    PLUGIN_NAME "XM OpenTune"
-    DESCRIPTION "XM OpenTune"
+    PLUGIN_NAME "XM Tune Pro"
+    DESCRIPTION "XM Tune Pro"
     PLUGIN_CATEGORY "Fx|Pitch Shift"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -561,7 +561,7 @@ juce_add_plugin(OpenTuneStandalone
         <key>NSHumanReadableCopyright</key>
         <string>Copyright © 2024-2026 DAYA. All rights reserved.</string>
         <key>NSMicrophoneUsageDescription</key>
-        <string>OpenTune needs microphone access for real-time audio monitoring.</string>
+        <string>XM Tune Pro needs microphone access for real-time audio monitoring.</string>
     </dict>
     </plist>"
 )
@@ -1689,7 +1689,7 @@ endif()
 # ==============================================================================
 message(STATUS "")
 message(STATUS "========================================")
-message(STATUS "OpenTune Build Configuration")
+message(STATUS "XM Tune Pro Build Configuration")
 message(STATUS "========================================")
 message(STATUS "Version:          ${PROJECT_VERSION}")
 message(STATUS "C++ Standard:     ${CMAKE_CXX_STANDARD}")

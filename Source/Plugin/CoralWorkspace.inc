@@ -288,7 +288,7 @@ struct OpenTuneAudioProcessorEditor::CoralWorkspace final : juce::LookAndFeel_V4
             auto names=ed.menuBar_.getMenuBarNames();
             for(int i=0;i<3&&i<names.size();i++)menu.addSubMenu(names[i],ed.menuBar_.getMenuForIndex(i,names[i]));
             menu.addSeparator();menu.addItem(7010,tr("选项与快捷键","Preferences"));
-            menu.addItem(7011,tr("关于 XM OpenTune","About XM OpenTune"));
+            menu.addItem(7011,tr("关于 XM Tune Pro","About XM Tune Pro"));
         }else {
             auto names=ed.menuBar_.getMenuBarNames();
             menu=ed.menuBar_.getMenuForIndex(group,names[group]);
@@ -360,7 +360,7 @@ struct OpenTuneAudioProcessorEditor::CoralWorkspace final : juce::LookAndFeel_V4
         bool changed=force||count!=lastSelected||cur!=lastTool;
         lastSelected=count;lastTool=cur;
         if(changed) {
-            label(Brand,"XM OpenTune",tr("主菜单","Main menu"));
+            label(Brand,"XM Tune Pro",tr("主菜单","Main menu"));
             label(File,{},tr("文件与选项","File"));label(Edit,{},tr("编辑","Edit"));label(View,{},tr("视图","View"));
             label(Undo,{},tr("撤销","Undo"));label(Redo,{},tr("重做","Redo"));label(Gear,{},tr("选项与快捷键","Preferences"));
             label(Snap,tr("吸附音阶","Snap"));label(Split,tr("分割","Split"));

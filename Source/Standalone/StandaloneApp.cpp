@@ -56,7 +56,7 @@ public:
         // The default Standalone application's property file, read by the plug-in holder for its state, its audio
         // device setup and its window position.
         juce::PropertiesFile::Options options;
-        options.applicationName     = juce::CharPointer_UTF8(JucePlugin_Name);
+        options.applicationName     = "XM OpenTune"; // 保留旧设置目录
         options.filenameSuffix      = ".settings";
         options.osxLibrarySubFolder = "Application Support";
        #if JUCE_LINUX || JUCE_BSD

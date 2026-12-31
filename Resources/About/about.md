@@ -1,4 +1,4 @@
-# XM OpenTune 1.0.0
+# XM Tune Pro 1.0.0
 永久免费 · 人声对齐修订版 · AU / VST3 / 独立版
 改良者  XM Audio 小名
 [XM Audio 官网](https://www.xmaudio.cn)

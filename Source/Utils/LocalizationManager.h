@@ -170,7 +170,7 @@ constexpr const char* kOptions = "Options";
 constexpr const char* kExternalEdit = "External Edit";
 constexpr const char* kSaveAndReturn = "Save and Return";
 constexpr const char* kExternalEditNeedsAudio = "Read audio before opening the external editor.";
-constexpr const char* kExternalEditUnavailable = "The OpenTune standalone editor was not found.";
+constexpr const char* kExternalEditUnavailable = "The XM Tune Pro standalone editor was not found.";
 constexpr const char* kExternalEditCurveCorrupt = "The returned curve file is corrupt. The external edit session stays open — fix or save the curve in the standalone editor and try again.";
 constexpr const char* kExternalEditEqCorrupt = "The returned EQ settings are corrupt. The external edit session stays open — fix or save the EQ in the standalone editor and try again.";
 
@@ -437,7 +437,7 @@ constexpr const char* kEraser = "Eraser";
         constexpr const char* kOnboarding = "Onboarding...";
         constexpr const char* kReplayOnboarding = "Replay onboarding";
         constexpr const char* kUserGuide = "User Guide...";
-        constexpr const char* kAbout = "About OpenTune";
+        constexpr const char* kAbout = "About XM Tune Pro";
 
 // Tooltip descriptions (with shortcuts where applicable)
 constexpr const char* kTooltipPlay = "Play";
@@ -506,7 +506,7 @@ inline juce::String get(Language lang, const char* key)
         { Keys::kExternalEdit, "External Edit", "外部编辑", "外部編集", "Внешний редактор", "Edición externa" },
         { Keys::kSaveAndReturn, "Save and Return", "保存并返回", "保存して戻る", "Сохранить и вернуться", "Guardar y volver" },
         { Keys::kExternalEditNeedsAudio, "Read audio before opening the external editor.", "请先读取音频，再打开外部编辑器。", "外部エディタを開く前にオーディオを読み込んでください。", "Сначала загрузите аудио.", "Lee el audio antes de abrir el editor externo." },
-        { Keys::kExternalEditUnavailable, "The OpenTune standalone editor was not found.", "没有找到 OpenTune 独立编辑器。", "OpenTune スタンドアロンが見つかりません。", "Автономный редактор OpenTune не найден.", "No se encontró el editor independiente de OpenTune." },
+        { Keys::kExternalEditUnavailable, "The XM Tune Pro standalone editor was not found.", "没有找到 XM Tune Pro 独立编辑器。", "XM Tune Pro スタンドアロンが見つかりません。", "Автономный редактор XM Tune Pro не найден.", "No se encontró el editor independiente de XM Tune Pro." },
         { Keys::kExternalEditCurveCorrupt, "The returned curve file is corrupt. The external edit session stays open — fix or save the curve in the standalone editor and try again.", "返回的曲线文件已损坏。外部编辑会话保持打开，请在独立编辑器中修复或重新保存曲线后重试。", "返されたカーブファイルが破損しています。外部編集セッションは開いたままです。スタンドアロンエディターで曲線を修復または保存し直して、再試行してください。", "Файл кривой повреждён. Сессия внешнего редактирования остаётся открытой — исправьте или сохраните кривую заново в автономном редакторе и повторите попытку.", "El archivo de curva devuelto está dañado. La sesión de edición externa permanece abierta: corrija o vuelva a guardar la curva en el editor independiente e inténtelo de nuevo." },
         { Keys::kExternalEditEqCorrupt, "The returned EQ settings are corrupt. The external edit session stays open — fix or save the EQ in the standalone editor and try again.", "返回的 EQ 设置已损坏。外部编辑会话保持打开，请在独立编辑器中修复或重新保存 EQ 后重试。", "返された EQ 設定が破損しています。外部編集セッションは開いたままです。スタンドアロンエディターで EQ を修復または保存し直して、再試行してください。", "Настройки EQ повреждены. Сессия внешнего редактирования остаётся открытой — исправьте или сохраните EQ заново в автономном редакторе и повторите попытку.", "La configuración de EQ devuelta está dañada. La sesión de edición externa permanece abierta: corrija o vuelva a guardar el EQ en el editor independiente e inténtelo de nuevo." },
         { Keys::kUndo, "Undo", "撤销", "元に戻す", "Отменить", "Deshacer" },
@@ -736,7 +736,7 @@ inline juce::String get(Language lang, const char* key)
         { Keys::kHelp, "Help...", "帮助...", "ヘルプ...", "Справка...", "Ayuda..." },
         { Keys::kOnboarding, "Onboarding...", "上手引导...", "オンボーディング...", "Введение...", "Introducción..." },
         { Keys::kReplayOnboarding, "Replay onboarding", "重新进入上手引导", "オンボーディングを再表示", "Повторить обучение", "Repetir introducción" },
-        { Keys::kAbout, "About OpenTune", "关于", "OpenTune について", "О программе", "Acerca de OpenTune" },
+        { Keys::kAbout, "About XM Tune Pro", "关于 XM Tune Pro", "XM Tune Pro について", "О программе XM Tune Pro", "Acerca de XM Tune Pro" },
         { Keys::kUserGuide, "User Guide...", "用户手册...", "ユーザーガイド...", "Руководство пользователя...", "Manual de usuario..." },
 
         { Keys::kTooltipPlay, "Play", "播放", "再生", "Воспроизведение", "Reproducir" },

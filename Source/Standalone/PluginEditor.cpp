@@ -4500,7 +4500,7 @@ void OpenTuneAudioProcessorEditor::clearRecentProjectsRequested()
 void OpenTuneAudioProcessorEditor::updateTitleWithProjectPath()
 {
     const auto name = projectSession_.getProjectName();
-    juce::String title = "OpenTune - " + name;
+    juce::String title = "XM Tune Pro - " + name;
     if (projectSession_.isDirty()) {
         title += " *";
     }

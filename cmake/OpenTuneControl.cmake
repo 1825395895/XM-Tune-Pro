@@ -176,7 +176,7 @@ if(OPENTUNE_ENABLE_CONTROL_API)
     set(OPENTUNE_CONTROL_COMMIT_TAG "" CACHE STRING
         "Version-control tag of that commit (empty: the exact git tag at configure time, if any)")
     set(OPENTUNE_CONTROL_BUILD_TAG "" CACHE STRING "Distribution label of this binary (empty: none)")
-    set(OPENTUNE_CONTROL_SOURCE_URL "https://github.com/1825395895/XM-OpenTune" CACHE STRING
+    set(OPENTUNE_CONTROL_SOURCE_URL "https://github.com/1825395895/XM-Tune-Pro" CACHE STRING
         "Where the corresponding source code of this build can be obtained (https URL)")
     set(_opentune_control_commit "${OPENTUNE_CONTROL_BUILD_COMMIT}")
     set(_opentune_control_commit_tag "${OPENTUNE_CONTROL_COMMIT_TAG}")
