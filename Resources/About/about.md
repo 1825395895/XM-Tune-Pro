@@ -3,6 +3,19 @@
 改良者  XM Audio 小名
 [XM Audio 官网](https://www.xmaudio.cn)
 
+## 源码与第三方许可
+[XM Tune Pro 源码与构建资料](https://github.com/1825395895/XM-Tune-Pro)
+本软件使用 SoundTouch 2.3.2 进行时间伸缩，依 GNU LGPL 2.1 或更新版本提供。
+SoundTouch · Copyright (c) Olli Parviainen
+[GNU LGPL 2.1 许可全文](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html)
+本地许可文件为 soundtouch.LGPL-2.1.txt。
+macOS · XM Tune Pro.app/Contents/Resources/Notices/LICENSES
+Windows · 安装目录内 Docs/Licenses
+FCPE · Copyright (c) 2023 CN_ChiTu · MIT
+VST3 SDK · Copyright (c) 2025 Steinberg Media Technologies GmbH · MIT
+r8brain · Copyright (c) 2013–2025 Aleksey Vaneev · MIT
+光标 · GNOME Project、Keefer Rourke、KDE Community · LGPL 3.0
+
 ## 原作与模型
 OpenTune 原项目主力开发  风语（YuFeng926 / FengYu-Mix），DAYA STUDIO
 原模型来自 OpenVPI Team / DiffSinger 社区（PC-NSF-HiFiGAN 声码器）
@@ -16,7 +29,7 @@ OpenTune 原项目主力开发  风语（YuFeng926 / FengYu-Mix），DAYA STUDIO
 (c) DAYA Studio
 遵从AGPL-3.0 License
 [项目地址](https://github.com/YuFeng926/OpenTune/)
-[联系我们](https://c.w-ms.cn/?c=form_ot)
+[联系我们](https://c.w-ms.cn/?c=form_ot) 
 [反馈问题](https://github.com/YuFeng926/OpenTune/issues)
 
 ## 贡献
@@ -26,3 +39,5 @@ W-MS [GitHub](https://github.com/W-MS) [Bilibili](https://space.bilibili.com/206
 
 ## 致谢
 苡柠YiNing [网易云音乐](https://music.163.com/#/artist?id=34200860) [Bilibili](https://space.bilibili.com/699606764)
+
+

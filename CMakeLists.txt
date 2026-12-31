@@ -21,14 +21,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(OPENTUNE_IOS TRUE)
     set(OPENTUNE_MACOS FALSE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0" CACHE STRING "Minimum iPadOS deployment target")
-    if(CMAKE_OSX_ARCHITECTURES STREQUAL "")
+    if("${CMAKE_OSX_ARCHITECTURES}" STREQUAL "")
         set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "iPadOS architectures" FORCE)
     endif()
     option(OPENTUNE_IOS_SIMULATOR "Link the ONNX Runtime iOS simulator slice and omit the vocoder model" OFF)
 elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     set(OPENTUNE_IOS FALSE)
     set(OPENTUNE_MACOS TRUE)
-    if(CMAKE_OSX_ARCHITECTURES STREQUAL "")
+    if("${CMAKE_OSX_ARCHITECTURES}" STREQUAL "")
         set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING "macOS architectures" FORCE)
     endif()
 
@@ -1139,7 +1139,7 @@ endif()
 # SoundTouch Library v2.3.2 (WSOLA time-stretch for vocal Stage 2).
 # Replaced Rubber Band R3 (phase vocoder) — see archive change swap-time-stretch-to-soundtouch.
 # License: LGPL-2.1. See LICENSES/soundtouch.LGPL-2.1.txt.
-set(SOUNDTOUCH_DIR ${XM_DEPS}/ThirdParty/soundtouch-2.3.2)
+set(SOUNDTOUCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/soundtouch-2.3.2" CACHE PATH "用于重新链接的 SoundTouch 源码目录")
 if(EXISTS ${SOUNDTOUCH_DIR}/source/SoundTouch/SoundTouch.cpp)
     set(OPENTUNE_SOUNDTOUCH_SOURCES
         ${SOUNDTOUCH_DIR}/source/SoundTouch/AAFilter.cpp
@@ -1197,7 +1197,7 @@ foreach(_opentune_target IN LISTS OPENTUNE_SHARED_CODE_TARGETS)
             ${CMAKE_CURRENT_SOURCE_DIR}/Source/Standalone
             ${CMAKE_CURRENT_SOURCE_DIR}/Source
             ${XM_DEPS}/ThirdParty/r8brain-free-src-master
-            ${XM_DEPS}/ThirdParty/soundtouch-2.3.2/include
+            "${SOUNDTOUCH_DIR}/include"
             ${ONNXRUNTIME_INCLUDE_DIR}
             # JUCE module include paths — required for juce::* namespace resolution
             $<BUILD_INTERFACE:${OPENTUNE_JUCE_DIR}/modules/juce_audio_basics>
@@ -1406,7 +1406,7 @@ if(OPENTUNE_MACOS)
 endif()
 if(OPENTUNE_MACOS AND XM_MAC_NO_DEMO)
     target_compile_definitions(OpenTuneStandalone_Standalone PRIVATE XM_MAC_NO_DEMO=1)
-elseif(NOT OPENTUNE_DEMO_AUDIO_COUNT EQUAL 1 OR NOT EXISTS "${XM_DEPS}/assets/Demo.otproj")
+elseif(NOT WIN32 AND (NOT OPENTUNE_DEMO_AUDIO_COUNT EQUAL 1 OR NOT EXISTS "${XM_DEPS}/assets/Demo.otproj"))
     message(FATAL_ERROR "assets/ must contain Demo.otproj and exactly one demo .wav")
 endif()
 
@@ -1453,18 +1453,7 @@ if(WIN32)
         COMMENT "Copying AI models to Standalone..."
     )
 
-    add_custom_command(TARGET OpenTuneStandalone_Standalone POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_FILE_DIR:OpenTuneStandalone_Standalone>/Demo"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${XM_DEPS}/assets/Demo.otproj"
-            "$<TARGET_FILE_DIR:OpenTuneStandalone_Standalone>/Demo/Demo.otproj"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${OPENTUNE_DEMO_AUDIO}"
-            "$<TARGET_FILE_DIR:OpenTuneStandalone_Standalone>/Demo/Demo.wav"
-        COMMENT "Copying the demo project to Standalone directory..."
-    )
-
+    # Windows 交付目录不安装演示工程，构建也省略临时演示文件。
 elseif(OPENTUNE_IOS)
     # iOS bundles are flat: ModelPathResolver finds <executable dir>/models, the
     # first-run demo lives in Demo/ (Source/Utils/DemoProject.cpp; only the project
@@ -2316,6 +2305,28 @@ endif()
 # Optional local Control API entry point for Standalone.
 option(OPENTUNE_ENABLE_CONTROL_API "Build the local control API (OTCP v2) into OpenTune Standalone" OFF)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OpenTuneControl.cmake")
+
+# 源码构建也在现有许可目录保留声明，不依赖安装器。
+if(APPLE AND NOT IOS)
+    foreach(t IN ITEMS OpenTune_VST3 OpenTuneStandalone_Standalone OpenTuneAU_AU)
+        if(TARGET ${t})
+            set(notices "$<TARGET_BUNDLE_DIR:${t}>/Contents/Resources/Notices")
+            add_custom_command(TARGET ${t} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${notices}/ORT"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/NOTICE.txt"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/NOTICE.zh-CN.txt" "${notices}/"
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES" "${notices}/LICENSES"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${XM_DEPS}/ThirdParty/r8brain-free-src-master/LICENSE" "${notices}/r8brain.txt"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${ONNXRUNTIME_ROOT}/LICENSE" "${ONNXRUNTIME_ROOT}/ThirdPartyNotices.txt" "${notices}/ORT/"
+                VERBATIM)
+        endif()
+    endforeach()
+endif()
 
 if(OPENTUNE_MACOS)
     set(guide_dir "$<TARGET_BUNDLE_DIR:OpenTuneStandalone_Standalone>/Contents/Resources/docs")
