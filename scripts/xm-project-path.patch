@@ -1,0 +1,58 @@
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+@@ -67,6 +67,10 @@
+ #include <juce_audio_processors_headless/format_types/juce_VST3Utilities.h>
+ #include <juce_audio_processors_headless/format_types/juce_VST3Common.h>
+ #include <juce_audio_plugin_client/VST3/juce_VST3ModuleInfo.h>
++#if defined(XM_PROJECT_PATH)
++ #include <pluginterfaces/vst/ivstattributes.h>
++ namespace OpenTune { void receiveProjectPath(juce::AudioProcessor*,juce::String); }
++#endif
+ 
+ #if JUCE_VST3_CAN_REPLACE_VST2 && ! JUCE_FORCE_USE_LEGACY_PARAM_IDS && ! JUCE_IGNORE_VST3_MISMATCHED_PARAMETER_ID_WARNING
+ 
+@@ -3034,6 +3038,28 @@
+         return false;
+     }
+ 
++    void readProjectPath(IBStream* state)
++    {
++       #if defined(XM_PROJECT_PATH)
++        Vst::IStreamAttributes* stream = nullptr;
++        if (state->queryInterface(Vst::IStreamAttributes_iid, reinterpret_cast<void**>(&stream)) != kResultTrue || !stream)
++            return;
++        if (auto* attrs = stream->getAttributes()) {
++            Vst::TChar kind[128]{}, path[2048]{};
++            const auto text = [](const Vst::TChar* s) {
++                return String(CharPointer_UTF16(reinterpret_cast<const CharPointer_UTF16::CharType*>(s)));
++            };
++            if (attrs->getString("StateType",kind,sizeof(kind)) == kResultTrue && !kind[127] && text(kind) == "Project"
++                && attrs->getString("FilePathString",path,sizeof(path)) == kResultTrue && !path[2047]
++                && File::isAbsolutePath(text(path)) && !text(path).endsWithIgnoreCase(".vstpreset"))
++                OpenTune::receiveProjectPath(pluginInstance,text(path));
++        }
++        stream->release();
++       #else
++        ignoreUnused(state);
++       #endif
++    }
++
+     tresult PLUGIN_API setState (IBStream* state) override
+     {
+         // The VST3 spec requires that this function is called from the UI thread.
+@@ -3043,6 +3069,7 @@
+         if (state == nullptr)
+             return kInvalidArgument;
+ 
++        readProjectPath(state);
+         FUnknownPtr<IBStream> stateRefHolder (state); // just in case the caller hasn't properly ref-counted the stream object
+ 
+         const auto seekToBeginningOfStream = [&]
+@@ -3086,6 +3113,7 @@
+        if (state == nullptr)
+            return kInvalidArgument;
+ 
++        readProjectPath(state);
+         MemoryBlock mem;
+         getStateInformation (mem);
+ 

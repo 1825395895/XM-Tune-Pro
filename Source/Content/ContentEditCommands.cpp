@@ -1,0 +1,613 @@
+#include "ContentEditCommands.h"
+#include "DynePitchProjection.h"
+#include "ContentPatchGeometry.h"
+#include "EditableContentSnapshot.h"
+#include "../Utils/NoteGenerator.h"
+#include "../Utils/ScaleSnap.h"
+#include "../Utils/PitchUtils.h"
+#include "../Utils/TuningConfig.h"
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+namespace OpenTune {
+
+namespace {
+
+// 裁到 [0, frameCount)：F0 帧域裁剪只属于本文件的两处调用点。
+std::vector<F0FrameRange> clipFrameRanges(const std::vector<F0FrameRange>& ranges, int frameCount)
+{
+    std::vector<F0FrameRange> clipped;
+    clipped.reserve(ranges.size());
+    for (const auto& range : ranges) {
+        const F0FrameRange bounded{std::clamp(range.startFrame, 0, frameCount),
+                                   std::clamp(range.endFrameExclusive, 0, frameCount)};
+        if (!bounded.isEmpty())
+            clipped.push_back(bounded);
+    }
+    return clipped;
+}
+
+// N 的规范化：按起点排序并合并重叠/相接的秒区，取并集。
+std::vector<NoteRangeSeconds> mergeNoteSecondRanges(std::vector<NoteRangeSeconds> ranges)
+{
+    std::sort(ranges.begin(), ranges.end(), [](const NoteRangeSeconds& a, const NoteRangeSeconds& b) {
+        return a.startSeconds < b.startSeconds;
+    });
+    std::vector<NoteRangeSeconds> merged;
+    merged.reserve(ranges.size());
+    for (const auto& range : ranges) {
+        if (range.endSeconds <= range.startSeconds)
+            continue;
+        if (!merged.empty() && range.startSeconds <= merged.back().endSeconds)
+            merged.back().endSeconds = std::max(merged.back().endSeconds, range.endSeconds);
+        else
+            merged.push_back(range);
+    }
+    return merged;
+}
+
+// 写区相交的音符：帧体半开区间非空（帧空短音永不命中）且与某个写区相交。
+bool noteBodyIntersectsWrites(const Note& note, const F0Timeline& timeline,
+                              const std::vector<F0FrameRange>& writes)
+{
+    const auto body = noteFrameBody(note, timeline);
+    if (body.isEmpty())
+        return false;
+    return std::any_of(writes.begin(), writes.end(), [&body](const F0FrameRange& write) {
+        return halfOpenRangesOverlap(body.startFrame, body.endFrameExclusive,
+                                     write.startFrame, write.endFrameExclusive);
+    });
+}
+
+} // namespace
+
+bool ContentEditCommands::canGenerateNotesOnly(const EditableContentSnapshot& snapshot)
+{
+    return snapshot.originalF0State == OriginalF0State::Ready && snapshot.hasUsableOriginalF0();
+}
+
+std::optional<ContentNoteRangePatch> ContentEditCommands::planGenerateNotesOnly(
+    const EditableContentSnapshot& snapshot, const NoteGeneratorParams& params)
+{
+    if (!canGenerateNotesOnly(snapshot))
+        return std::nullopt;
+
+    const auto& curve = *snapshot.pitchCurve;
+    const auto& f0 = curve.getOriginalF0();
+    const int count = static_cast<int>(f0.size());
+    std::vector<Note> generated;
+    if (curve.hasCorrectionLayer() || snapshot.pitchShiftSettings.getPitchRatio() != 1.0) {
+        std::vector<float> heard(f0.size());
+        snapshot.forEachEffectiveF0Span(0, count, [&](int first, const float* samples, int n, float gain) {
+            for (int j=0; j<n; ++j) heard[first+j] = samples[j]*gain;
+        });
+        const PitchCurveSnapshot effective(std::move(heard), curve.getOriginalEnergy(), {},
+            curve.getHopSize(), curve.getSampleRate(), 0, {}, curve.getOriginSeconds());
+        generated = NoteGenerator::generate(effective, 0, count, params, true);
+    } else {
+        generated = NoteGenerator::generate(curve, 0, count, params, true);
+    }
+
+    const F0Timeline timeline = F0Timeline::forCurve(curve);
+    ContentNoteRangePatch patch;
+    patch.affectedRange = {0.0, timeline.timeAtFrame(count)};
+    for (const auto& note : generated) {
+        patch.affectedRange.startSeconds = std::min(patch.affectedRange.startSeconds, note.startTime);
+        patch.affectedRange.endSeconds = std::max(patch.affectedRange.endSeconds, note.endTime);
+    }
+    patch.afterNotesInRange = std::move(generated);
+    return patch;
+}
+
+std::optional<ContentNoteRangePatch> ContentEditCommands::planInitialNotesOnly(
+    const EditableContentSnapshot& snapshot, const NoteGeneratorParams& params)
+{
+    if (snapshot.noteTopologyInitialized)
+        return std::nullopt;
+    return planGenerateNotesOnly(snapshot, params);
+}
+
+ContentNoteValueEditPlan ContentEditCommands::planNoteValueEdit(
+    std::vector<Note> notes,
+    const ContentNoteValueEditRequest& request) const
+{
+    ContentNoteValueEditPlan plan;
+    plan.notes = std::move(notes);
+    const float tuningHz = TuningConfig::currentTuningHz();
+
+    // 存储字段一律写入精确目标值。epsilon 只决定本次是否值得建立事务（material），
+    // 以及是否标记该音符需要重算（stored，按存储值是否真的改变判断）。
+    const auto setParameter = [](float& field, const std::optional<double>& value, bool& stored) {
+        if (!value)
+            return false;
+        const float target = static_cast<float>(*value);
+        const bool material = std::abs(static_cast<double>(field) - target) > 1.0e-6;
+        stored = stored || field != target;
+        field = target;
+        return material;
+    };
+
+    for (const auto& edit : request.edits) {
+        const auto position = edit.position;
+        if (position >= plan.notes.size())
+            continue;
+        auto& note = plan.notes[position];
+        bool changed = false;
+        bool stored = false;
+        switch (edit.kind) {
+            case ContentNoteValueEdit::Kind::TargetPitch: {
+                const float pitch = PitchUtils::midiToFreq(static_cast<float>(edit.targetMidi), tuningHz);
+                const double currentMidi = PitchUtils::freqToMidi(note.getAdjustedPitch(), tuningHz);
+                const double targetMidi = PitchUtils::freqToMidi(pitch, tuningHz);
+                changed = note.pitchOffset != 0.0f || std::abs(currentMidi - targetMidi) >= 1.0e-4;
+                stored = note.pitch != pitch || note.pitchOffset != 0.0f;
+                note.pitch = pitch;
+                note.pitchOffset = 0.0f;
+                break;
+            }
+            case ContentNoteValueEdit::Kind::ShiftCents:
+                if (std::abs(edit.deltaCents) > 1.0e-6) {
+                    note.pitchOffset += static_cast<float>(edit.deltaCents / 100.0);
+                    changed = true;
+                    stored = true;
+                }
+                break;
+            case ContentNoteValueEdit::Kind::SetPitchOffset: {
+                const float target = static_cast<float>(edit.pitchOffset);
+                changed = std::abs(note.pitchOffset - target) > 1.0e-3;
+                stored = note.pitchOffset != target;
+                note.pitchOffset = target;
+                break;
+            }
+            case ContentNoteValueEdit::Kind::Parameters: {
+                const auto retune = edit.retuneSpeed
+                    ? std::optional<double>(std::clamp(*edit.retuneSpeed, 0.0, 1.0))
+                    : std::nullopt;
+                const auto depth = edit.vibratoDepth
+                    ? std::optional<double>(std::clamp(*edit.vibratoDepth, 0.0, 100.0))
+                    : std::nullopt;
+                const auto rate = edit.vibratoRate
+                    ? std::optional<double>(std::clamp(*edit.vibratoRate, 3.0, 12.0))
+                    : std::nullopt;
+                changed = setParameter(note.retuneSpeed, retune, stored) || changed;
+                changed = setParameter(note.vibratoDepth, depth, stored) || changed;
+                changed = setParameter(note.vibratoRate, rate, stored) || changed;
+                changed = setParameter(note.pitchDriftScale, edit.pitchDriftScale, stored) || changed;
+                break;
+            }
+        }
+        if (stored)
+            note.dirty = true;
+        if (changed)
+            plan.changedPositions.push_back(position);
+    }
+    return plan;
+}
+
+std::vector<F0FrameRange> ContentEditCommands::noteFrameRanges(
+    const PitchCurveSnapshot& curve,
+    const std::vector<Note>& notes,
+    const std::vector<std::size_t>& positions)
+{
+    const int count = static_cast<int>(curve.size());
+    if (count <= 0)
+        return {};
+    const F0Timeline timeline = F0Timeline::forCurve(curve);
+    std::vector<F0FrameRange> ranges;
+    ranges.reserve(positions.size());
+    for (const auto position : positions) {
+        if (position >= notes.size())
+            continue;
+        const auto body = noteFrameBody(notes[position], timeline);
+        if (!body.isEmpty())
+            ranges.push_back(body);
+    }
+    return mergeFrameRanges(std::move(ranges));
+}
+
+std::optional<ContentCorrectionRangesPlan> ContentEditCommands::planNoteCorrectionInRanges(
+    const EditableContentSnapshot& before,
+    const std::vector<Note>& notes,
+    const std::vector<F0FrameRange>& ranges,
+    std::vector<NoteRangeSeconds> noteRanges,
+    float followGlobalRetuneSpeed,
+    const std::vector<std::size_t>& snapTargets)
+{
+    if (before.pitchCurve == nullptr)
+        return std::nullopt;
+    const auto& curve = *before.pitchCurve;
+    const int count = static_cast<int>(curve.size());
+    if (count <= 0)
+        return std::nullopt;
+    const auto mergeable = mergeFrameRanges(clipFrameRanges(ranges, count));
+    if (mergeable.empty())
+        return std::nullopt;
+
+    auto scratch = PitchCurve::fromSnapshot(before.pitchCurve);
+    const float pitchRatio = static_cast<float>(before.pitchShiftSettings.getPitchRatio());
+    NoteCorrectionParams params;
+    params.sourcePitchRatio = pitchRatio;
+    params.followGlobalRetuneSpeed = followGlobalRetuneSpeed;
+    if (!snapTargets.empty()) {
+        params.snapTargets.resize(notes.size());
+        for (const auto index : snapTargets)
+            params.snapTargets[index] = true;
+    }
+    ContentCorrectionRangesPlan plan;
+    plan.noteRanges = std::move(noteRanges);
+    for (const auto& range : mergeable) {
+        // 计算区由 applyCorrectionToRange 内部扩 ±context 帧；写区仍是请求段。
+        scratch->applyCorrectionToRange(
+            notes, range.startFrame, range.endFrameExclusive, params);
+    }
+    // 手工段整体穿过提交/撤销边界，不被写区切分。
+    std::vector<F0FrameRange> expandedWrites;
+    for (const auto& range : mergeable)
+        expandedWrites.push_back(expandRangeToCoverWholeManualSegments(
+            curve.getCorrectionSegments(), range));
+    plan.writes = mergeFrameRanges(std::move(expandedWrites));
+    // 段按写区各取一次，同一段不会被重复写入。
+    const auto correctionPieces = scratch->copyCorrectionSegments();
+    for (const auto& write : plan.writes)
+        for (auto piece : clipSegmentsToFrameRange(correctionPieces,
+                                                   write.startFrame, write.endFrameExclusive))
+            plan.segments.push_back(std::move(piece));
+
+    // 发布视图 = 提交后曲线：以提交前曲线为基底，对每个写区替换为 scratch 落在这里的
+    // 新段。scratch 的 ±context 计算扩区只用于取段，不进入快照。
+    // A note move also carries the existing Graph samples under its body. Keep
+    // the guide, its baseline and the audible contour in the same pitch space.
+    if (notes.size() == before.notes.size() && !before.notes.empty()) {
+        const auto orderedRanges=mergeNoteSecondRanges(plan.noteRanges);
+        const auto timeline = F0Timeline::forCurve(curve);
+        for (size_t i=0; i<notes.size(); ++i) {
+            const auto& src = before.notes[i];
+            const auto& dst = notes[i];
+            if (src.startTime != dst.startTime || src.endTime != dst.endTime ||
+                src.getAdjustedPitch() <= 0.f || dst.getAdjustedPitch() <= 0.f) continue;
+            const auto span=std::lower_bound(orderedRanges.begin(),orderedRanges.end(),src.startTime,
+                [](const auto& r,double t){return r.endSeconds<=t;});
+            if (span==orderedRanges.end() || span->startSeconds>=src.endTime) continue;
+            const float anchor = dyneAnchor(before,src);
+            const float ratio = dst.getAdjustedPitch()/anchor;
+            if (!std::isfinite(ratio) || ratio<=0.f) continue;
+            const int begin = timeline.nearestFrameBoundary(src.startTime);
+            const int end = timeline.nearestFrameBoundary(src.endTime);
+            if (end<=begin) continue;
+            const float modDelta = std::max(0.f,src.retuneSpeed)-std::max(0.f,dst.retuneSpeed);
+            const float driftDelta = dst.pitchDriftScale-src.pitchDriftScale;
+            const bool shaping = snapTargets.empty() && (std::abs(modDelta)>.00001f || std::abs(driftDelta)>.00001f);
+            if (!shaping && std::abs(ratio-1.f)<1.e-6f) continue;
+            std::vector<float> current;
+            // A partial brush edit (including a transition) changes the anchor.
+            // Move the entire audible contour by the same interval, otherwise
+            // the unpainted portion snaps back to the old note's centre.
+            const auto& pieces=curve.getCorrectionSegments();
+            auto firstPiece=std::lower_bound(pieces.begin(),pieces.end(),begin,
+                [](const auto& s,int frame){ return s.endFrame<=frame; });
+            bool translateCurve=false;
+            for (auto it=firstPiece;it!=pieces.end() && it->startFrame<end;++it)
+                if (isManualCorrectionSource(it->source)) { translateCurve=true; break; }
+            if (shaping || translateCurve) {
+                current.resize(end-begin);
+                before.forEachEffectiveF0Span(begin,end,[&](int start,const float* data,int n,float gain){
+                    for(int j=0;j<n;++j) current[start+j-begin] = data[j]*gain;
+                });
+            }
+            const auto& raw=curve.getOriginalF0();
+            const int radius=std::clamp(int(.105/timeline.secondsPerFrame()),2,48);
+            if (!translateCurve && !shaping) continue;
+            auto cursor=std::lower_bound(plan.segments.begin(),plan.segments.end(),begin,
+                [](const auto& s,int frame){return s.endFrame<=frame;});
+            for (;cursor!=plan.segments.end() && cursor->startFrame<end;++cursor) {
+                auto& piece=*cursor;
+                const bool manual = isManualCorrectionSource(piece.source);
+                if ((!translateCurve && !shaping) || piece.endFrame<=begin || piece.startFrame>=end) continue;
+                for (int f=std::max(piece.startFrame,begin); f<std::min(piece.endFrame,end); ++f) {
+                    const size_t j=static_cast<size_t>(f-piece.startFrame);
+                    if (j>=piece.f0Data.size() || piece.f0Data[j]<=0.f) continue;
+                    float factor=ratio;
+                    // Separate the sung contour into local trend and rapid residual.
+                    // Only the requested component changes on the audible contour,
+                    // including frames that already have hand-drawn corrections.
+                    if (translateCurve && current[f-begin]>0.f) piece.f0Data[j]=current[f-begin];
+                    if (shaping && raw[f]>0.f && current[f-begin]>0.f) {
+                        float total=0.f, weight=0.f;
+                        for(int k=std::max(begin,f-radius);k<std::min(end,f+radius+1);++k) {
+                            if (raw[k]<=0.f) continue;
+                            const float w=float(radius+1-std::abs(k-f));
+                            total+=w*std::log2(raw[k]);
+                            weight+=w;
+                        }
+                        float trend=total/weight;
+                        float slow=trend-std::log2(std::max(1.f,src.originalPitch>0.f?src.originalPitch:src.pitch)/pitchRatio);
+                        float fast=std::log2(raw[f])-trend;
+                        factor*=std::exp2(std::clamp(modDelta*fast+driftDelta*slow,-.5f,.5f));
+                        piece.f0Data[j]=current[f-begin];
+                    }
+                    piece.f0Data[j]*=factor;
+                    if (manual && j<piece.baseF0Data.size()) piece.baseF0Data[j]*=factor;
+                    if (manual && j<piece.referenceF0.size()) piece.referenceF0[j]*=ratio;
+                }
+            }
+        }
+    }
+    auto committed = PitchCurve::fromSnapshot(before.pitchCurve);
+    auto committedSegments = curve.getCorrectionSegments();
+    for (const auto& write : plan.writes) {
+        committedSegments = replaceSegmentsInFrameRange(
+            committedSegments,
+            clipSegmentsToFrameRange(plan.segments, write.startFrame, write.endFrameExclusive),
+            write.startFrame,
+            write.endFrameExclusive);
+    }
+    committed->replaceCorrectionSegments(std::move(committedSegments));
+    plan.curve = committed->getSnapshot();
+    return plan;
+}
+
+namespace {
+
+bool sameSegmentContent(const PitchCorrectionSegment& left, const PitchCorrectionSegment& right)
+{
+    return left.startFrame == right.startFrame
+        && left.endFrame == right.endFrame
+        && left.source == right.source
+        && left.f0Data == right.f0Data
+        && left.baseF0Data == right.baseF0Data
+        && left.controlFrames == right.controlFrames
+        && left.referenceF0 == right.referenceF0 && left.brushGapAfter == right.brushGapAfter
+        && left.parameterSnapshot.retuneSpeed == right.parameterSnapshot.retuneSpeed
+        && left.parameterSnapshot.vibratoDepth == right.parameterSnapshot.vibratoDepth
+        && left.parameterSnapshot.vibratoRate == right.parameterSnapshot.vibratoRate
+        && left.parameterSnapshot.pitchDriftScale == right.parameterSnapshot.pitchDriftScale
+        && left.parameterSnapshot.parametersAuthored == right.parameterSnapshot.parametersAuthored;
+}
+
+void setSegmentParameter(PitchCorrectionSegment::ParameterSnapshot& snapshot,
+                         AudioEditingScheme::ParameterId id,
+                         float value)
+{
+    switch (id) {
+        case AudioEditingScheme::ParameterId::RetuneSpeed:
+            snapshot.retuneSpeed = value;
+            break;
+        case AudioEditingScheme::ParameterId::VibratoDepth:
+            snapshot.vibratoDepth = value;
+            break;
+        case AudioEditingScheme::ParameterId::VibratoRate:
+            snapshot.vibratoRate = value;
+            break;
+        case AudioEditingScheme::ParameterId::NoteSplit:
+            break;
+    }
+}
+
+std::vector<float> recomputeManualSegmentData(const PitchCorrectionSegment& segment,
+                                              const F0Timeline& timeline)
+{
+    const auto& base = segment.baseF0Data.size() == segment.f0Data.size()
+        ? segment.baseF0Data
+        : segment.f0Data;
+    auto data = base;
+    const float depth = segment.parameterSnapshot.vibratoDepth;
+    const float rate = segment.parameterSnapshot.vibratoRate;
+    if (depth <= 0.0f || rate <= 0.0f)
+        return data;
+
+    const double startSeconds = timeline.timeAtFrame(segment.startFrame);
+    for (size_t i = 0; i < data.size(); ++i) {
+        if (data[i] <= 0.0f)
+            continue;
+        const double timeSeconds = timeline.timeAtFrame(segment.startFrame + static_cast<int>(i));
+        const float offset = (depth / 100.0f) * std::sin(
+            2.0f * juce::MathConstants<float>::pi * rate
+            * static_cast<float>(timeSeconds - startSeconds));
+        data[i] = PitchUtils::midiToFreq(PitchUtils::freqToMidi(data[i]) + offset);
+    }
+    return data;
+}
+
+} // namespace
+
+ContentFrameParameterBakeResult ContentEditCommands::commitSegmentParameterEdit(
+    ContentEditCommands* commands,
+    ContentKey key,
+    std::shared_ptr<const PitchCurveSnapshot> displayedCurve,
+    const std::vector<Note>& displayedNotes,
+    const std::vector<F0FrameRange>& ranges,
+    AudioEditingScheme::ParameterId parameterId,
+    float value,
+    float pitchRatio,
+    const juce::String& description)
+{
+    ContentFrameParameterBakeResult result;
+    if (displayedCurve == nullptr || parameterId == AudioEditingScheme::ParameterId::NoteSplit)
+        return result;
+
+    const int frameCount = static_cast<int>(displayedCurve->size());
+    const auto selectedRanges = mergeFrameRanges(clipFrameRanges(ranges, frameCount));
+    if (selectedRanges.empty())
+        return result;
+
+    std::vector<F0FrameRange> changedRanges;
+    std::vector<PitchCorrectionSegment> writeSegments;
+    const F0Timeline timeline = F0Timeline::forCurve(*displayedCurve);
+    for (const auto& target : displayedCurve->getCorrectionSegments()) {
+        if (std::none_of(selectedRanges.begin(), selectedRanges.end(),
+                         [&target](const F0FrameRange& range) {
+                             return halfOpenRangesOverlap(target.startFrame, target.endFrame,
+                                                          range.startFrame, range.endFrameExclusive);
+                         }))
+            continue;
+
+        result.status = ContentFrameParameterBakeResult::Status::NoChange;
+        const bool manual = isManualCorrectionSource(target.source);
+        if (manual && parameterId == AudioEditingScheme::ParameterId::RetuneSpeed)
+            continue;
+        if (!manual && target.source != PitchCorrectionSegment::Source::NoteBased)
+            continue;
+
+        auto updated = target;
+        setSegmentParameter(updated.parameterSnapshot, parameterId, value);
+        if (!manual)
+            updated.parameterSnapshot.parametersAuthored = true;
+        if (sameSegmentContent(updated, target))
+            continue;
+
+        if (manual) {
+            updated.parameterSnapshot.parametersAuthored = false;
+            updated.f0Data = recomputeManualSegmentData(updated, timeline);
+            if (updated.baseF0Data.empty())
+                updated.baseF0Data = target.f0Data;
+            writeSegments.push_back(std::move(updated));
+        } else {
+            // 每段从同一展示快照独立复算，显式覆盖本段的整组参数。
+            NoteCorrectionParams params;
+            params.sourcePitchRatio = pitchRatio;
+            params.explicitParameters = updated.parameterSnapshot;
+            auto scratch = PitchCurve::fromSnapshot(displayedCurve);
+            scratch->applyCorrectionToRange(displayedNotes, target.startFrame, target.endFrame, params);
+            auto replacements = clipSegmentsToFrameRange(
+                scratch->copyCorrectionSegments(), target.startFrame, target.endFrame);
+            replacements.erase(
+                std::remove_if(replacements.begin(), replacements.end(),
+                               [](const PitchCorrectionSegment& segment) {
+                                   return segment.source != PitchCorrectionSegment::Source::NoteBased;
+                               }),
+                replacements.end());
+            if (replacements.empty()
+                || (replacements.size() == 1 && sameSegmentContent(replacements.front(), target)))
+                continue;
+            for (auto& piece : replacements)
+                writeSegments.push_back(std::move(piece));
+        }
+        changedRanges.push_back({target.startFrame, target.endFrame});
+    }
+
+    if (changedRanges.empty())
+        return result;
+
+    const auto writes = mergeFrameRanges(std::move(changedRanges));
+    result.status = ContentFrameParameterBakeResult::Status::CommitFailed;
+    if (commands == nullptr || !key.isValid())
+        return result;
+
+    result.commit = commands->commitNotesAndSegmentsUndoableInRanges(
+        key, {}, std::move(writeSegments), writes, {}, description);
+    if (result.commit.snapshot != nullptr)
+        result.status = ContentFrameParameterBakeResult::Status::Committed;
+    return result;
+}
+
+std::optional<ContentAutoTuneRangesPlan> ContentEditCommands::planAutoTuneRanges(
+    const EditableContentSnapshot& snapshot,
+    const std::vector<F0FrameRange>& ranges,
+    const NoteGeneratorParams& params,
+    const std::optional<ScaleSnapConfig>& scaleSnap)
+{
+    if (snapshot.pitchCurve == nullptr)
+        return std::nullopt;
+    const auto& curve = *snapshot.pitchCurve;
+    const auto& f0 = curve.getOriginalF0();
+    const int count = static_cast<int>(f0.size());
+    if (count <= 0)
+        return std::nullopt;
+
+    const F0Timeline timeline = F0Timeline::forCurve(curve);
+    const float tuningHz = TuningConfig::currentTuningHz();
+    auto notes = snapshot.notes;
+    ContentAutoTuneRangesPlan plan;
+
+    // 逐区生成：按请求顺序处理每个区间，相邻或重叠请求不合并，
+    // 生成结果与逐次执行单区请求一致。没有生成音符就没有参数载体，
+    // 不写任何 F0。
+    for (const auto& requested : ranges) {
+        const F0FrameRange request{std::max(0, requested.startFrame),
+                                   std::min(count, requested.endFrameExclusive)};
+        if (request.isEmpty())
+            continue;
+        // 生成器请求段用请求帧界。
+        auto generated = NoteGenerator::generate(
+            curve, request.startFrame, request.endFrameExclusive, params);
+
+        // 生成音端点裁到请求段秒区：生成器末音 tailExtend 会越过段尾。
+        const double requestEndSeconds = timeline.timeAtFrame(request.endFrameExclusive);
+        std::vector<Note> bounded;
+        bounded.reserve(generated.size());
+        for (auto& note : generated) {
+            note.endTime = std::min(note.endTime, requestEndSeconds);
+            if (note.endTime > note.startTime)
+                bounded.push_back(std::move(note));
+        }
+        if (bounded.empty())
+            continue;
+        auto quantize = scaleSnap.value_or(ScaleSnapConfig{});
+        quantize.applyToNotes(bounded, tuningHz);
+        auto normalized = normalizeStoredNotes(std::move(bounded));
+        if (normalized.empty())
+            continue;
+
+        // 替换判定用请求段本身作为写区，与提交用的 W 是同一批；判定用帧体半开：
+        // 帧体非空且与写区相交的旧音符被替换，帧空短音永不替换。
+        std::vector<Note> kept;
+        std::vector<Note> replaced;
+        kept.reserve(notes.size());
+        for (const auto& note : notes) {
+            if (noteBodyIntersectsWrites(note, timeline, std::vector<F0FrameRange>{request}))
+                replaced.push_back(note);
+            else
+                kept.push_back(note);
+        }
+
+        // 邻音钳制只作用于生成音：起点落在保留音内部则推到该音之后，
+        // 保留音起点落在生成音内部则把生成音末端收到该音之前。
+        for (auto& note : normalized) {
+            for (const auto& neighbor : kept)
+                if (neighbor.startTime < note.startTime && note.startTime < neighbor.endTime)
+                    note.startTime = std::max(note.startTime, neighbor.endTime);
+            for (const auto& neighbor : kept)
+                if (neighbor.startTime >= note.startTime && note.endTime > neighbor.startTime)
+                    note.endTime = std::min(note.endTime, neighbor.startTime);
+        }
+        normalized.erase(
+            std::remove_if(normalized.begin(), normalized.end(),
+                           [](const Note& note) { return note.endTime <= note.startTime; }),
+            normalized.end());
+        if (normalized.empty())
+            continue;
+
+        // 合并 = 保留音 + 钳制后生成音：只排序，不归一化、不改写区外记录、不去重。
+        std::vector<Note> merged;
+        merged.reserve(kept.size() + normalized.size());
+        merged.insert(merged.end(), kept.begin(), kept.end());
+        merged.insert(merged.end(), normalized.begin(), normalized.end());
+        notes = sortStoredNotes(std::move(merged));
+
+        for (const auto& note : replaced)
+            plan.noteRanges.push_back({note.startTime, note.endTime});
+        for (const auto& note : normalized)
+            plan.noteRanges.push_back({note.startTime, note.endTime});
+        // 提交请求用请求帧界：写区就是请求段本身。
+        plan.generatedRanges.push_back(request);
+    }
+    if (plan.generatedRanges.empty())
+        return std::nullopt;
+
+    plan.notes = std::move(notes);
+    // N = 自己算出的被替换旧音符秒区 ∪ 生成音秒区，显式交给 planner（不再按 W 反推）。
+    const auto correction = planNoteCorrectionInRanges(
+        snapshot, plan.notes, plan.generatedRanges, plan.noteRanges, params.retuneSpeed);
+    if (correction) {
+        plan.segments = correction->segments;
+        plan.writes = correction->writes;
+    }
+    plan.writes = mergeFrameRanges(std::move(plan.writes));
+    plan.noteRanges = mergeNoteSecondRanges(std::move(plan.noteRanges));
+    if (plan.segments.empty())
+        return std::nullopt;
+    return plan;
+}
+
+} // namespace OpenTune

@@ -1,0 +1,98 @@
+#pragma once
+#include "NativePcmSource.h"
+#include "../Utils/SourceWindow.h"
+#include "../Utils/Note.h"
+#include "../Utils/AutomationLane.h"
+#include "../Utils/PitchCurve.h"
+#include "../Utils/TimeGrid.h"
+#include "../Utils/PitchShiftSettings.h"
+#include "../Utils/ContentAnalysisState.h"
+#include "../Utils/SilentGapDetector.h"
+#include "../Utils/DetectedKey.h"
+#include "../DSP/ReferenceFeatures.h"
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <memory>
+#include <string>
+#include <vector>
+#include <cstdint>
+
+namespace OpenTune {
+
+/** 分析网格默认值：F0 提取器的 hop 与采样率（160 @ 16 kHz）。曲线尚不可用时，
+ *  控制面按此网格报告帧长。 */
+constexpr int    kAnalysisDefaultHopSize = 160;
+constexpr double kAnalysisDefaultSampleRate = 16000.0;
+
+struct EditableContentSnapshot
+{
+    SourceWindow sourceWindow;
+
+    // canonical 渲染输入（44.1 kHz 编辑域），大量编辑消费者直接使用。
+    // audioBuffer 本地 sample 0 对应全局 source sample 网格上的 firstCanonicalSample。
+    std::shared_ptr<const juce::AudioBuffer<float>> audioBuffer;
+    double audioSampleRate{0.0};  // 与 audioBuffer 绑定
+    uint64_t audioRevision{0};
+
+    // 原始采样率 PCM 值元数据与全局 source 网格位置。
+    NativePcmSource nativeSource;
+    int64_t firstCanonicalSample{0};
+
+    std::vector<Note> notes;
+    std::shared_ptr<const PitchCurveSnapshot> pitchCurve;
+    // Snapshot identity follows ContentState: an empty/new snapshot still has
+    // a non-null identity grid rather than using nullptr as a sentinel.
+    std::shared_ptr<const TimeGridSnapshot> timeGrid{TimeGridSnapshot::bootstrapIdentity()};
+    PitchShiftSettings pitchShiftSettings;
+
+    OriginalF0State originalF0State{OriginalF0State::NotRequested};
+    std::string originalF0FailureReason;
+    DetectedKey detectedKey;
+    std::vector<SilentGap> silentGaps;
+    ReferenceFeatureSet referenceFeatures;
+    AutomationLane volumeEnvelope;
+
+    uint64_t notesRevision{0};
+    bool noteTopologyInitialized{false};  // 内容是否经历过至少一次音符拓扑提交（含合法空结果）
+    uint64_t pitchRevision{0};
+    uint64_t timeGridRevision{0};
+    // 与 ContentState 对齐：手工构造的可发布 snapshot 也是新内容身份，从 1 开始。
+    uint64_t contentRevision{1};
+
+    /** Authoritative F0 availability check. All Stage1 render decisions should
+     *  gate on this, never on originalF0State enum alone. */
+    bool hasUsableOriginalF0() const
+    {
+        if (!pitchCurve)
+            return false;
+        return !pitchCurve->getOriginalF0().empty()
+            && pitchCurve->getHopSize() > 0
+            && pitchCurve->getSampleRate() > 0.0;
+    }
+
+    // 拖拽预览仅替换同一帧轴上的修正段，空档仍使用基础快照的原始 F0 和全局移调。
+    template <typename Sink>
+    void forEachEffectiveF0Span(int startFrame, int endFrame, Sink&& sink,
+                                const PitchCurveSnapshot* correctionCurve = nullptr) const
+    {
+        if (pitchCurve == nullptr)
+            return;
+
+        const auto& curveSnapshot = correctionCurve ? *correctionCurve : *pitchCurve;
+        const auto& originalF0 = pitchCurve->getOriginalF0();
+        const float gapGain = static_cast<float>(pitchShiftSettings.getPitchRatio());
+
+        curveSnapshot.forEachCorrectionF0Span(
+            startFrame,
+            endFrame,
+            [&](int spanStartFrame, const float* values, int count)
+            {
+                const bool isCorrection = values != nullptr;
+                sink(spanStartFrame,
+                     isCorrection ? values : originalF0.data() + spanStartFrame,
+                     count,
+                     isCorrection ? 1.0f : gapGain);
+            });
+    }
+};
+
+} // namespace OpenTune

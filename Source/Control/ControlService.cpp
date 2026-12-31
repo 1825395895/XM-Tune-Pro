@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ControlService.h"
+
+#include "ControlDispatcher.h"
+#include "ControlJobs.h"
+#include "ControlServer.h"
+
+#include "PluginProcessor.h"
+#include "Utils/AppLogger.h"
+
+#include <juce_events/juce_events.h>
+
+#include <mutex>
+#include <optional>
+#include <utility>
+
+// Build identity. cmake/OpenTuneControl.cmake defines these for this file only, so that a new commit
+// recompiles nothing else; the fallbacks keep a build without them valid against the schema.
+#ifndef OPENTUNE_CONTROL_BUILD_COMMIT
+#define OPENTUNE_CONTROL_BUILD_COMMIT "0000000000000000000000000000000000000000"
+#endif
+#ifndef OPENTUNE_CONTROL_COMMIT_TAG
+#define OPENTUNE_CONTROL_COMMIT_TAG ""
+#endif
+#ifndef OPENTUNE_CONTROL_BUILD_TAG
+#define OPENTUNE_CONTROL_BUILD_TAG ""
+#endif
+#ifndef OPENTUNE_CONTROL_SOURCE_URL
+#define OPENTUNE_CONTROL_SOURCE_URL "https://github.com/YuFeng926/OpenTune"
+#endif
+
+namespace OpenTune {
+
+namespace {
+
+std::optional<std::string> nonEmpty(const char* text)
+{
+    if (text == nullptr || *text == '\0')
+        return std::nullopt;
+    return std::string(text);
+}
+
+juce::File fileOf(const std::string& utf8Path)
+{
+    return juce::File(juce::String::fromUTF8(utf8Path.c_str()));
+}
+
+} // namespace
+
+/** The listener's diagnostic sink: forwards to AppLogger until close(). close() takes the mutex, so it
+    also waits for a line being written; after it returns the sink never reaches AppLogger again. */
+struct ControlService::LogGate
+{
+    std::mutex mutex;
+    bool open = true;
+
+    void write(const std::string& line)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (open)
+            AppLogger::logNoThrow(juce::String::fromUTF8(line.c_str()));
+    }
+
+    void close()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        open = false;
+    }
+};
+
+ControlService::ControlService(OpenTuneAudioProcessor& processor)
+    : processor_(processor)
+    , options_(controlProcessApiOptions())
+    , logGate_(std::make_shared<LogGate>())
+{}
+
+ControlService::~ControlService()
+{
+    jassert(juce::MessageManager::existsAndIsCurrentThread());
+    stop();
+}
+
+void ControlService::scheduleStart()
+{
+    // Not enabled at run time: nothing is posted, written or logged.
+    if (!options_.enabled || startScheduled_ || stopCalled_)
+        return;
+    startScheduled_ = true;
+    // `this` is safe: the function runs only while the liveness token is alive, and stop() (called by
+    // the destructor at the latest) kills it on the message thread, where the function runs too.
+    if (!messageThread_.handle().post([this] { start(); }))
+        log("control API: not started: the start could not be queued on the message thread");
+}
+
+void ControlService::start()
+{
+    jassert(juce::MessageManager::existsAndIsCurrentThread());
+    if (stopCalled_ || !options_.enabled)
+        return;
+    try {
+        startListening();
+    } catch (...) {
+        server_.reset();
+        log("control API: not started: unexpected error");
+    }
+}
+
+void ControlService::startListening()
+{
+    if (!options_.error.empty()) {
+        log("control API: not started: " + options_.error);
+        return;
+    }
+    // OpenTuneAudioProcessor::ensureRuntimeInitialized(): the same sequence as the host entry points
+    // (createEditor, prepareToPlay), so that the services and preferences the API reads exist before
+    // the first request. It works without an audio device and without a window.
+    if (!processor_.ensureRuntimeInitialized()) {
+        log("control API: not started: the OpenTune runtime could not be initialised");
+        return;
+    }
+
+    std::string error;
+    const auto directory = controlResolveDiscoveryDirectory(options_, controlCurrentPlatform(), error);
+    if (directory.empty()) {
+        log("control API: not started: " + error);
+        return;
+    }
+    ControlServerConfig config;
+    config.discoveryDirectory = directory;
+    config.readyFile = options_.readyFile;
+    config.launchNonce = options_.launchNonce;
+    config.build = buildIdentity();
+    // The dispatcher answers every request after session.hello. It reaches the processor and the bridge
+    // only on the message thread, while the liveness token is alive, so `this` is safe in the accessor.
+    ControlDispatcher::Setup setup;
+    setup.processor = &processor_;
+    setup.messageThread = messageThread_.handle();
+    setup.limits = config.limits;
+    setup.build = config.build;
+    setup.uiBridge = [this] { return uiControl_; };
+    // The service alone owns the registry. Connection dispatchers retain only its borrowed pointer,
+    // used inside a message-thread post while the submission token is alive.
+    auto jobs = std::make_unique<ControlJobs>(config.limits, setup.messageThread);
+    setup.jobs = jobs.get();
+    auto dispatcher = std::make_shared<ControlDispatcher>(std::move(setup));
+    config.handler = dispatcher;
+    auto gate = logGate_;
+    config.log = [gate](const std::string& line) { gate->write(line); };
+    auto server = std::make_unique<ControlServer>(std::move(config));
+    if (!server->start(error)) {
+        jobs->stop();
+        log("control API: not started: " + error);
+        return;
+    }
+    dispatcher_ = std::move(dispatcher);
+    jobs_ = std::move(jobs);
+    processor_.setControlJobWakeCallback(jobs_->wakeCallback());
+    if (options_.readyFile) {
+        // The listener writes the ready file and only logs a failure; remember it only when it holds
+        // this instance's content, so that stop() never deletes a file it did not write.
+        const auto expected = controlReadyFileContent(controlCurrentProcessId(), server->instanceId());
+        if (fileOf(*options_.readyFile).loadFileAsString().toStdString() == expected)
+            readyFileContent_ = expected;
+    }
+    server_ = std::move(server);
+}
+
+void ControlService::stop() noexcept
+{
+    jassert(juce::MessageManager::existsAndIsCurrentThread());
+    if (stopCalled_)
+        return;
+    stopCalled_ = true;
+    try {
+        // 1. Stop flag: from now on requests are answered with SHUTTING_DOWN.
+        // 2. Wake every thread waiting for the message thread; queued functions become no-ops.
+        if (dispatcher_ != nullptr)
+            dispatcher_->serverStopping();
+        messageThread_.close();
+        // 3. The jobs: job.get and job.cancel answer SHUTTING_DOWN from now on, no job work runs again,
+        //    and the work of every job is destroyed on this thread, joining whatever thread it owns.
+        if (jobs_ != nullptr)
+            jobs_->stop();
+        messageThread_.stop();
+        // 4. The listener: its own stop flag and SHUTTING_DOWN for new requests, then the sessions and
+        //    the listener close, the threads are joined with a bounded wait and the discovery file is
+        //    deleted (ControlServer::stop()).
+        if (server_ != nullptr) {
+            server_->stop();
+            server_.reset();
+        }
+        // 5. The ready file.
+        withdrawReadyFile();
+    } catch (...) {
+        log("control API: unexpected error while stopping");
+    }
+    // 6. No connection thread reaches AppLogger through this service after this point.
+    logGate_->close();
+}
+
+void ControlService::withdrawReadyFile()
+{
+    if (readyFileContent_.empty() || !options_.readyFile)
+        return;
+    const auto file = fileOf(*options_.readyFile);
+    if (file.loadFileAsString().toStdString() == readyFileContent_ && !file.deleteFile())
+        log("control API: the ready file could not be deleted");
+    readyFileContent_.clear();
+}
+
+void ControlService::wakeJobs() const noexcept
+{
+    if (jobs_ != nullptr)
+        jobs_->wake();
+}
+
+void ControlService::log(const std::string& message) const
+{
+    AppLogger::logNoThrow(juce::String::fromUTF8(message.c_str()));
+}
+
+ControlBuildIdentity ControlService::buildIdentity()
+{
+    ControlBuildIdentity identity;
+    identity.appVersion = OPENTUNE_VERSION;
+    identity.commit = OPENTUNE_CONTROL_BUILD_COMMIT;
+    identity.commitTag = nonEmpty(OPENTUNE_CONTROL_COMMIT_TAG);
+    identity.buildTag = nonEmpty(OPENTUNE_CONTROL_BUILD_TAG);
+    identity.sourceUrl = OPENTUNE_CONTROL_SOURCE_URL;
+    return identity;
+}
+
+} // namespace OpenTune

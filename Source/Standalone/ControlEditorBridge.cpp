@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ControlEditorBridge.h"
+
+#include "PluginEditor.h"
+
+#include "ControlEditorBridgeColour.h"
+#include "StandaloneProcessorControl.h"
+#include "Utils/NoteGeneratorTypes.h"
+
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+// After the modules it uses, as in PluginEditor.cpp.
+#include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+
+namespace OpenTune {
+
+ControlEditorBridge::ControlEditorBridge(OpenTuneAudioProcessorEditor& editor)
+    : editor_(editor)
+    , colourWatch_(std::make_unique<ControlTrackColourWatch>(editor.trackPanel_))
+{
+    // OpenTuneAudioProcessor::controlHost(): the processor's side of the API. It exists whenever this object does,
+    // because both factories ask the same run-time switch.
+    editor_.processorRef_.controlHost()->setUiControl(this);
+}
+
+ControlEditorBridge::~ControlEditorBridge()
+{
+    auto* controlHost = editor_.processorRef_.controlHost();
+    controlHost->setUiControl(nullptr);
+    controlHost->wakeJobs();
+}
+
+std::optional<StandaloneUiControl::ProjectInfo> ControlEditorBridge::projectInfo() const
+{
+    // The editor's ProjectSession owns the project file and the unsaved-changes flag.
+    const auto& session = editor_.projectSession_;
+    ProjectInfo info;
+    if (session.hasProjectPath())
+        info.projectPath = session.getCurrentProjectFile().getFullPathName().toStdString();
+    info.dirty = session.isDirty();
+    return info;
+}
+
+std::optional<StandaloneUiControl::BusyState> ControlEditorBridge::queryBusy() const
+{
+    BusyState busy;
+    // A mouse button or pen held down anywhere in the application: a gesture in progress.
+    busy.pointerDown = juce::Desktop::getInstance().getNumDraggingMouseSources() > 0;
+    // The editor's dialogs (DialogWindow, ConfirmDialogContent) enter the modal state.
+    busy.modalOpen = juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
+    // The editor's own flags of its project save/open and its running import. Export state belongs to the processor.
+    busy.operationRunning = editor_.projectOperationBusy_;
+    busy.importRunning = editor_.importOperation_ != nullptr && !editor_.importOperation_->finished();
+    return busy;
+}
+
+void ControlEditorBridge::onStructureChanged()
+{
+    // The operation has already marked the project dirty; sync selection and redraw without marking it again.
+    editor_.syncActiveSelectionFromProcessor();
+    editor_.arrangementView_.requestContentRedraw();
+}
+
+UndoAction* ControlEditorBridge::performUndoRedo(bool undo, const std::function<bool(UndoAction*)>& validateTop)
+{
+    return editor_.performUndoRedoAction(undo, validateTop);
+}
+
+void ControlEditorBridge::onTimeGridChanged()
+{
+    // PianoRoll consumes the processor's content-change event; the arrangement also draws through the time grid.
+    editor_.arrangementView_.requestContentRedraw();
+}
+
+bool ControlEditorBridge::currentNoteGenerationParams(NoteGeneratorParams& out) const
+{
+    // PianoRollComponent::getCurrentAutoTuneParams(): what the editor passes to the note generation of
+    // its own import in the openDyne scheme.
+    out = editor_.pianoRoll_.getCurrentAutoTuneParams();
+    return true;
+}
+
+std::uint64_t ControlEditorBridge::activeSelection() const
+{
+    const auto* arrangement = editor_.processorRef_.getStandaloneArrangement();
+    if (arrangement == nullptr)
+        return 0;
+    const int activeTrack = arrangement->getActiveTrackId();
+    return activeTrack >= 0 ? arrangement->getSelectedPlacementId(activeTrack) : 0;
+}
+
+std::optional<StandaloneUiControl::ViewState> ControlEditorBridge::viewState() const
+{
+    ViewState view;
+    view.workspace = editor_.isWorkspaceView_ ? "arrangement" : "pianoRoll";
+    // The piano roll shows the selected clip of the active track once the editor synced it.
+    view.pianoRollPlacementId = editor_.pianoRoll_.editedContentKey().isValid() ? activeSelection() : 0;
+    return view;
+}
+
+std::optional<std::vector<std::uint64_t>> ControlEditorBridge::selectedPlacementIds() const
+{
+    // The selection the processor's arrangement holds: the selected clip of the active track. The extra
+    // clips of a multi-selection live only inside the arrangement view and are not reported.
+    std::vector<std::uint64_t> ids;
+    if (const auto selected = activeSelection(); selected != 0)
+        ids.push_back(selected);
+    return ids;
+}
+
+std::optional<int> ControlEditorBridge::visibleTrackCount() const
+{
+    return editor_.trackPanel_.getVisibleTrackCount();
+}
+
+ProjectSession* ControlEditorBridge::projectSession()
+{
+    return &editor_.projectSession_;
+}
+
+juce::ThreadPool* ControlEditorBridge::projectWorkerPool()
+{
+    return &editor_.projectWorkerPool_;
+}
+
+juce::AudioDeviceManager* ControlEditorBridge::audioDevice()
+{
+    // The Standalone application's device manager, as the editor reaches it.
+    auto* holder = juce::StandalonePluginHolder::getInstance();
+    return holder != nullptr ? &holder->deviceManager : nullptr;
+}
+
+namespace {
+
+/** The Standalone window that hosts the editor and its plug-in holder, or nullptr when the editor is not (yet, or any
+    more) in one: the only place from which the application can be ended as the close button does. */
+juce::StandaloneFilterWindow* standaloneWindowOf(juce::Component& editor)
+{
+    if (juce::StandalonePluginHolder::getInstance() == nullptr)
+        return nullptr;
+    return dynamic_cast<juce::StandaloneFilterWindow*>(editor.getTopLevelComponent());
+}
+
+} // namespace
+
+bool ControlEditorBridge::canQuit() const
+{
+    return standaloneWindowOf(editor_) != nullptr;
+}
+
+bool ControlEditorBridge::requestQuit(bool discardUnsaved)
+{
+    if (standaloneWindowOf(editor_) == nullptr)
+        return false;
+    return editor_.requestExit(discardUnsaved);
+}
+
+} // namespace OpenTune

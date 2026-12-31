@@ -1,0 +1,131 @@
+
+#pragma once
+
+#include <juce_core/juce_core.h>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <vector>
+
+namespace OpenTune {
+
+enum class HandleKind : uint8_t {
+    ClipStart = 0,      // 端点不可移动、不可删除, output==source==0
+    ClipEnd = 1,        // 端点不可移动、不可删除
+    OnsetVoiced = 2,
+    OnsetSibilant = 3,
+    OnsetSilence = 4,
+    InternalOnset = 5,
+    UserAdded = 6      // 用户手动双击插入
+};
+
+// Confidence 标识 handle 的生成置信度。
+// Default: 用户或单源算法生成。
+// High: 参考对齐等多源事实命中。
+// Once-confirmed-always: 一旦标记为 High，永远不变 (与 source_seconds 同 immutable)。
+enum class Confidence : uint8_t {
+    Default = 0,
+    High = 1
+};
+
+struct TimeHandle {
+    uint64_t   id{0};                  // 稳定 ID, undo/redo 跨 snapshot 跟踪
+    double     source_seconds{0.0};    // 源时间锚, 一旦插入即不可变
+    double     output_seconds{0.0};    // 输出时间位置, 用户编辑唯一目标
+    HandleKind kind{HandleKind::UserAdded};
+    Confidence confidence{Confidence::Default}; // 播种置信度, 与 source_seconds 同 immutable
+
+    /**
+     * 派生端点语义。
+     * 端点即 ClipStart/ClipEnd，不可拖动、不可删除；其端点性由 HandleKind 唯一确定。
+     */
+    bool isEndpoint() const noexcept {
+        return kind == HandleKind::ClipStart || kind == HandleKind::ClipEnd;
+    }
+};
+
+/**
+ * TimeGridSnapshot — 不可变 COW 快照
+ *
+ * 通过工厂方法创建以保证不变量。直接修改字段是 undefined behavior。
+ */
+class TimeGridSnapshot {
+public:
+    TimeGridSnapshot() = default;
+
+    static constexpr double kMinOutputSpacingSeconds = 0.030;
+    static constexpr double kMinSourceSpacingSeconds = 0.150;
+
+    static bool hasMinimumSourceSpacing(double previousSourceSeconds,
+                                        double currentSourceSeconds) noexcept;
+
+    /**
+     * 构造一个恒等映射 snapshot (output==source 全部 handle, τ=identity)。
+     * 仅含 ClipStart + ClipEnd 两个端点.
+     *
+     * @param totalDurationSeconds clip 源时间总长 (== output 总长)
+     */
+    static std::shared_ptr<const TimeGridSnapshot> makeIdentity(double totalDurationSeconds);
+
+    /**
+     * 进程级 bootstrap identity snapshot (0.001s)，供默认/空内容初始化使用。
+     * 默认/空 ContentState 以此为初始 timeGrid；真实 source/audio 到达时由 owner 用真实
+     * source duration 覆盖。identity 永远用非空 identity grid 表达，不用 nullptr。
+     */
+    static std::shared_ptr<const TimeGridSnapshot> bootstrapIdentity();
+
+    /**
+     * 构造一个 snapshot 从 handles 列表(必须已经按 source_seconds 升序、含 ClipStart/End)。
+     * 失败返回 nullptr,日志记录失败原因。
+     */
+    static std::shared_ptr<const TimeGridSnapshot> makeFromHandles(std::vector<TimeHandle> handles);
+
+    /**
+     * 按源时间窗口 [startSeconds, endSeconds) 切片，记起止为 a、b，时长 D = b - a。
+     * 恒等网格直接返回同长恒等网格。否则保留严格位于窗口内的全部锚点 (s, o)，
+     * 将其映射为 (s - a, (o - τ(a)) * D / (τ(b) - τ(a)))，其中 τ 为父网格映射。
+     * 统一缩放输出以保持局部变速的相对形状，端点固定为 (0, 0) 和 (D, D)。
+     * 完整网格无法表示时（包括内锚距端点不足 150 ms），整片返回同长恒等网格，
+     * 不逐个删除锚点。
+     */
+    std::shared_ptr<const TimeGridSnapshot> sliceToLocalRange(double startSeconds,
+                                                             double endSeconds) const;
+
+    /**
+     * 验证不变量。
+     * 失败时通过 outError 返回详细信息(空字符串表示成功)。
+     */
+    static bool validate(const std::vector<TimeHandle>& handles, juce::String& outError);
+
+    const std::vector<TimeHandle>& handles() const noexcept { return handles_; }
+    bool empty() const noexcept { return handles_.size() < 2; }
+
+    /**
+     * 总输出时长 = 总源时长 (端点不变量).
+     */
+    double totalDurationSeconds() const noexcept;
+
+    /**
+     * 段内时间映射查询 (TimeWarpCurve API 提供).
+     * 这两个查询在 handle 锚点上是位精确的 (不是 epsilon 比较):
+     *   tauForward(handles[i].source_seconds) == handles[i].output_seconds
+     *
+     * 对超出端点范围的查询: clamp 到 [0, totalDurationSeconds].
+     */
+    double tauForward(double sourceSeconds) const noexcept;
+    double tauInverse(double outputSeconds) const noexcept;
+
+    /**
+     * 检查整个 snapshot 是否为恒等映射 (所有 handle output==source).
+     * O(N).
+     */
+    bool isIdentity() const noexcept;
+
+private:
+    explicit TimeGridSnapshot(std::vector<TimeHandle> h)
+        : handles_(std::move(h)) {}
+
+    std::vector<TimeHandle> handles_;
+};
+
+} // namespace OpenTune

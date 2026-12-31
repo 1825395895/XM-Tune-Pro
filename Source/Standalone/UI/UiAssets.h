@@ -1,0 +1,170 @@
+#pragma once
+
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <cstddef>
+#include <map>
+#include <mutex>
+
+#include "BinaryData.h"
+
+namespace OpenTune {
+
+enum class UiAssetId
+{
+    PianoKeyAtlas
+};
+
+struct UiAssets
+{
+    static juce::Typeface::Ptr getHonorSansTypeface()
+    {
+        static const auto typeface = juce::Typeface::createSystemTypefaceFor(
+            BinaryData::HONORSansCNMedium_ttf,
+            BinaryData::HONORSansCNMedium_ttfSize);
+        return typeface;
+    }
+
+    /** 单一有效倍率：由当前绘制栈（peer/host/root transform）给出的真实物理像素倍率。
+        禁止手算 host×DPI×zoom 或读取 Desktop 全局值。 */
+    static float getEffectiveScaleFactor(const juce::Graphics& g)
+    {
+        return g.getInternalContext().getPhysicalPixelScaleFactor();
+    }
+
+    static const juce::Image& get(UiAssetId assetId, const juce::Graphics& g)
+    {
+        return get(assetId, getEffectiveScaleFactor(g));
+    }
+
+    static void drawAssetSliceStretch(juce::Graphics& g,
+                                      UiAssetId assetId,
+                                      juce::Rectangle<float> bounds,
+                                      juce::Rectangle<int> source,
+                                      float opacity = 1.0f)
+    {
+        const auto& image = get(assetId, g);
+        if (!image.isValid() || bounds.isEmpty())
+        {
+            jassertfalse;
+            return;
+        }
+
+        const auto safeSource = source.getIntersection(juce::Rectangle<int>(0, 0, image.getWidth(), image.getHeight()));
+        if (safeSource.isEmpty())
+        {
+            jassertfalse;
+            return;
+        }
+
+        drawImageSection(g, image, bounds, safeSource, opacity);
+    }
+
+private:
+    static const juce::Image& get(UiAssetId assetId, float scaleFactor)
+    {
+        const auto scaleBucket = chooseScaleBucket(scaleFactor);
+        const auto preferredResourceName = buildNamedResourceId(assetId, scaleBucket);
+        const auto fallbackResourceName = buildNamedResourceId(assetId, 1);
+
+        if (hasNamedResource(preferredResourceName))
+            return getCachedImage(preferredResourceName);
+
+        return getCachedImage(fallbackResourceName);
+    }
+
+    static int chooseScaleBucket(float scaleFactor)
+    {
+        if (scaleFactor >= 2.5f)
+            return 3;
+
+        if (scaleFactor >= 1.5f)
+            return 2;
+
+        return 1;
+    }
+
+    static juce::String buildNamedResourceId(UiAssetId assetId, int scaleBucket)
+    {
+        auto resourceStem = getResourceStem(assetId);
+        if (scaleBucket > 1)
+            resourceStem << scaleBucket << "x";
+
+        resourceStem << "_png";
+        return resourceStem;
+    }
+
+    static juce::String getResourceStem(UiAssetId assetId)
+    {
+        switch (assetId)
+        {
+            case UiAssetId::PianoKeyAtlas:                return "piano_key_atlas";
+        }
+
+        jassertfalse;
+        return {};
+    }
+
+    static bool hasNamedResource(const juce::String& resourceName)
+    {
+        int dataSize = 0;
+        return BinaryData::getNamedResource(resourceName.toRawUTF8(), dataSize) != nullptr && dataSize > 0;
+    }
+
+    static const juce::Image& getCachedImage(const juce::String& resourceName)
+    {
+        static std::map<juce::String, juce::Image> cache;
+        static std::mutex cacheMutex;
+
+        std::lock_guard<std::mutex> lock(cacheMutex);
+        const auto found = cache.find(resourceName);
+        if (found != cache.end())
+            return found->second;
+
+        const auto [it, inserted] = cache.emplace(resourceName, loadNamedPng(resourceName));
+        juce::ignoreUnused(inserted);
+        return it->second;
+    }
+
+    static juce::Image loadNamedPng(const juce::String& resourceName)
+    {
+        int dataSize = 0;
+        const auto* data = BinaryData::getNamedResource(resourceName.toRawUTF8(), dataSize);
+        if (data == nullptr || dataSize <= 0)
+        {
+            jassertfalse;
+            return {};
+        }
+
+        auto image = juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(dataSize));
+        jassert(image.isValid());
+        return image;
+    }
+
+    static void drawImageSection(juce::Graphics& g,
+                                 const juce::Image& image,
+                                 juce::Rectangle<float> bounds,
+                                 juce::Rectangle<int> source,
+                                 float opacity)
+    {
+        const auto dest = bounds.toNearestInt();
+        if (dest.isEmpty() || source.isEmpty())
+            return;
+
+        juce::Graphics::ScopedSaveState state(g);
+        g.setOpacity(juce::jlimit(0.0f, 1.0f, opacity));
+        g.drawImage(image,
+                    dest.getX(),
+                    dest.getY(),
+                    dest.getWidth(),
+                    dest.getHeight(),
+                    source.getX(),
+                    source.getY(),
+                    source.getWidth(),
+                    source.getHeight(),
+                    false);
+    }
+};
+
+} // namespace OpenTune

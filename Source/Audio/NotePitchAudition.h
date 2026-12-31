@@ -1,0 +1,185 @@
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <vector>
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_events/juce_events.h>
+
+#include "../Render/PlaybackReadSource.h"
+
+namespace OpenTune {
+
+/// Rendered audition snippet: pitch-shifted mono preview at a fixed sample rate.
+struct NotePitchPreview {
+    std::vector<float> mono;
+    double sampleRate = 0.0;
+};
+
+/// Render one output-side note pitch audition snippet (no cache writes, no disk).
+///
+/// Reads channel 0 of @p source between @p startSeconds and @p endSeconds
+/// (source/content seconds at @p sourceSampleRate). @p originalF0 with
+/// @p numOriginalF0Frames at @p originalF0HopSize / @p originalF0SampleRate is
+/// the complete source F0 track. Its frame grid is
+/// origin + k × hop / sampleRate, so frame lookup takes
+/// @p originalF0OriginSeconds phase into account. The preview range is
+/// shifted to a constant @p targetHz by PhaseVocoderPitchShifter on the native
+/// source rate, while all frames outside the range keep their original F0 as
+/// neutral phase context. The result is resampled to @p outputSampleRate.
+/// The returned preview is at least 0.3 s long (or the note duration, whichever
+/// is longer) and clamped to the source buffer duration. Returns an empty
+/// preview on invalid input, when every frame in the preview range is unvoiced,
+/// or when @p stopRequested is observed set (cooperative cancellation).
+NotePitchPreview renderNotePitchPreview(
+    const juce::AudioBuffer<float>& source,
+    double sourceSampleRate,
+    double startSeconds,
+    double endSeconds,
+    float targetHz,
+    double outputSampleRate,
+    const float* originalF0,
+    int numOriginalF0Frames,
+    int originalF0HopSize,
+    double originalF0SampleRate,
+    double originalF0OriginSeconds,
+    const std::atomic<bool>* stopRequested = nullptr, bool exactLength = false);
+
+
+class NotePitchAudition : private juce::Thread
+{
+public:
+    static constexpr int kNumVoices = 2;
+
+    NotePitchAudition();
+    ~NotePitchAudition() override;
+
+    uint64_t requestLocal(PlaybackReadSource source, double startSeconds,
+                          double endSeconds, float targetHz, double outputSampleRate, bool sustain = false);
+    void stopLocal();
+    void revokeAll();
+    void close();
+    void shutdown();
+
+    /// Holds the local audio lease from the dry suppression decision through mixing.
+    class LocalBlock {
+    public:
+        LocalBlock() noexcept = default;
+        LocalBlock(LocalBlock&& other) noexcept;
+        LocalBlock& operator=(LocalBlock&& other) noexcept;
+        ~LocalBlock() noexcept;
+
+        explicit operator bool() const noexcept { return owner_ != nullptr; }
+        bool isActive() const noexcept;
+        bool isContentActive(const ContentKey& key) const noexcept;
+        void mix(juce::AudioBuffer<float>& output, int numSamples, double outputSampleRate) noexcept;
+
+    private:
+        friend class NotePitchAudition;
+        explicit LocalBlock(NotePitchAudition& owner) noexcept : owner_(&owner) {}
+        void release() noexcept;
+        NotePitchAudition* owner_ = nullptr;
+    };
+    LocalBlock beginLocalBlock(double outputSampleRate) noexcept;
+
+private:
+    static constexpr int kNumSlots = 4;
+
+    enum class SlotState : uint8_t { Free, InUse, Returned };
+
+    struct Snippet {
+        std::vector<float> mono;
+        double sampleRate = 0.0;
+        ContentKey contentKey;
+    };
+
+    struct Slot {
+        Snippet snippet;
+        bool sustain = false;
+        std::atomic<SlotState> state{SlotState::Free};
+        uint64_t generation = 0;
+        uint64_t serial = 0;
+    };
+    static_assert(std::atomic<SlotState>::is_always_lock_free);
+
+    struct Request {
+        PlaybackReadSource source;
+        double startSeconds = 0.0;
+        double endSeconds = 0.0;
+        float targetHz = 0.0f;
+        double outputSampleRate = 0.0;
+        bool sustain = false;
+        uint64_t generation = 0;
+        uint64_t serial = 0;
+    };
+
+    struct Voice {
+        int slotIndex = -1;
+        uint64_t generation = 0;
+        uint64_t serial = 0;
+        int position = 0;
+        int fadeRemaining = -1;
+        int fadeTotal = 0;
+
+        bool active() const noexcept { return slotIndex >= 0 && fadeRemaining != 0; }
+        void fadeOut(double outputSampleRate) noexcept;
+    };
+
+    static constexpr uint64_t packReady(uint64_t generation, int slotIndex) noexcept
+    {
+        return (generation << 2) | (static_cast<uint64_t>(slotIndex) & 3u);
+    }
+    static constexpr uint64_t unpackGen(uint64_t packed) noexcept { return packed >> 2; }
+    static constexpr int unpackSlot(uint64_t packed) noexcept { return static_cast<int>(packed & 3u); }
+
+    void run() override;
+    void publish(const Request& request, NotePitchPreview preview);
+    uint64_t requestLocked(Request&& request);
+    void cancelPendingLocked();
+    void stopLocked();
+    void revokeLocked();
+    int claimBuildSlot() noexcept;
+    void recycleReady(uint64_t packed) noexcept;
+    void reclaimReturnedSlots() noexcept;
+
+    bool isActive() const noexcept;
+    void returnSlot(int slotIndex) noexcept;
+    void releaseVoice(Voice& voice) noexcept;
+    void receiveReady(uint64_t grant, uint64_t stopThreshold, double outputSampleRate) noexcept;
+    bool prepareVoices(uint64_t grant, double outputSampleRate) noexcept;
+    void mixVoices(uint64_t grant, juce::AudioBuffer<float>& output, int numSamples) noexcept;
+
+    juce::WaitableEvent wakeup_;
+    std::mutex controlMutex_;
+    uint64_t serial_ = 0;
+    uint64_t routeGeneration_ = 0;
+    double activeSampleRate_ = 0.0;
+    Request pending_;
+    bool hasPending_ = false;
+    bool closed_ = false;
+    bool shutDown_ = false;
+    std::atomic<bool> stopRequested_{false};
+
+    std::atomic<uint64_t> phase_{0};
+    std::atomic<uint64_t> ready_{0};
+    std::atomic<uint64_t> stopThrough_{0};
+    std::atomic<uint64_t> localGrant_{0};
+    std::array<Slot, kNumSlots> slots_{};
+
+    // Only the audio lease holder may touch voices_.
+    std::atomic_flag mixing_ = ATOMIC_FLAG_INIT;
+    Voice voices_[kNumVoices]{};
+
+    friend struct AuditionRealtimeTestAccess;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NotePitchAudition)
+};
+
+static_assert(std::atomic<bool>::is_always_lock_free);
+static_assert(std::atomic<uint64_t>::is_always_lock_free);
+static_assert(std::atomic<double>::is_always_lock_free);
+
+} // namespace OpenTune

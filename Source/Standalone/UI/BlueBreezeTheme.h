@@ -1,0 +1,90 @@
+#pragma once
+
+#include <juce_graphics/juce_graphics.h>
+
+namespace OpenTune {
+namespace BlueBreeze {
+
+    // Blue Breeze - misted light panels with one cool top-left light source.
+    struct Colors
+    {
+        static const juce::uint32 CanvasTop     = 0xFFF9FCFF;
+        static const juce::uint32 CanvasBottom  = 0xFFE4EDF5;
+        static const juce::uint32 PanelTop      = 0xFFE4EBF0;
+        static const juce::uint32 PanelBottom   = 0xFFC0CCD6;
+        static const juce::uint32 PanelInset    = 0xFF90A0AE;
+        static const juce::uint32 SourceLight   = 0xECFFFFFF;
+
+        static const juce::uint32 GraphBgDeep   = 0xFF8394A6;
+        static const juce::uint32 GridSoft      = 0xFFD3DCE4;
+        static const juce::uint32 LaneSoft      = 0xFF94A4B2;
+        static const juce::uint32 FieldFogTop   = 0xFFB0C0CD;
+        static const juce::uint32 FieldFogMid   = 0xFFA1B1BF;
+        static const juce::uint32 FieldFogBottom = 0xFF8B9CAD;
+        static const juce::uint32 TrayTop       = 0xFFE2E9F0;
+        static const juce::uint32 TrayBottom    = 0xFFBBC7D2;
+        static const juce::uint32 TrayInset     = 0xFF98A8B6;
+        static const juce::uint32 DisplayTop    = 0xFF111D27;
+        static const juce::uint32 DisplayMid    = 0xFF182632;
+        static const juce::uint32 DisplayBottom = 0xFF080F17;
+        static const juce::uint32 DisplayEdge   = 0xFF4A6A7D;
+        static const juce::uint32 DisplayGlow   = 0x2F5BAFEA;
+        static const juce::uint32 DisplayText   = 0xFFBED0DF;
+        static const juce::uint32 DisplayTextDim = 0x339CB6C8;
+
+        // Sidebar / Panels (Pale Fog)
+        static const juce::uint32 PanelBorder   = 0xFF90A0AE;
+
+        // Controls
+        static const juce::uint32 ControlTop        = 0xFFF2F5F8;
+        static const juce::uint32 ControlBottom     = 0xFFD4DBE2;
+        static const juce::uint32 ControlPressed    = 0xFFC4CDD6;
+        static const juce::uint32 ControlHover      = 0xFFF4F7FA;
+        static const juce::uint32 ControlShadow     = 0x44687B8C;
+
+        static const juce::uint32 KnobBody          = 0xFF080A0C;
+        static const juce::uint32 KnobBodyLight     = 0xFF31363B;
+        static const juce::uint32 KnobHighlight     = 0x98FBFDFE;
+        static const juce::uint32 KnobEdge          = 0xFF677B8A;
+        static const juce::uint32 KnobIndicator     = 0xFFF8FBFD;
+        static const juce::uint32 KnobTrack         = 0x77808E9A;
+        static const juce::uint32 KnobShadow        = 0x8A4A5B6B;
+        static const juce::uint32 KnobGlow          = 0x2E4EA7E8;
+        static const juce::uint32 DarkFaceBottom    = 0xFF080A0C;
+        static const juce::uint32 DarkFaceEdge      = 0xFF5C6B77;
+
+        // Piano key bed
+        static const juce::uint32 KeyBedTop         = 0xFFFFFFFF;
+        static const juce::uint32 KeyBedBottom      = 0xFFF8FBFD;
+        static const juce::uint32 KeyBedDivider     = 0xFFD9E2E9;
+        static const juce::uint32 KeyBlackTop       = 0xFF111418;
+        static const juce::uint32 KeyBlackBottom    = 0xFF020304;
+
+        // Interaction States
+        static const juce::uint32 ShadowColor   = 0xFF5F6D7B;
+
+        // Accent / Nodes
+        static const juce::uint32 NodeRed       = 0xFFE07A7A; // Soft Red
+        static const juce::uint32 AccentBlue    = 0xFF63B1EA; // Clear note blue
+        static const juce::uint32 AccentBlueSoft = 0xFFA7D8F7;
+        static const juce::uint32 AccentGlow    = 0x3463B1EA;
+
+        // Text
+        static const juce::uint32 TextDark      = 0xFF2C3E50; // Dark text for light backgrounds
+        static const juce::uint32 TextDim       = 0xFF708090; // Dimmed text
+
+        // Clip Colors (Soft blue-grey, lifted from the editor field)
+    };
+
+    struct Style
+    {
+        static constexpr float PanelRadius      = 16.0f; // Increased from 8.0f
+        static constexpr float ControlRadius    = 10.0f; // Increased from 6.0f
+        
+        static constexpr float StrokeThin       = 1.0f;
+        static constexpr float StrokeThick      = 2.0f;
+
+    };
+
+} // namespace BlueBreeze
+} // namespace OpenTune
