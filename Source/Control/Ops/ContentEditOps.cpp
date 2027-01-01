@@ -430,7 +430,7 @@ Result<JsonValue> runEditNotes(ControlOpContext& context, const EditNotesParams&
             auto edit = commands->commitNotesAndSegmentsUndoableInRanges(
                 ref.key, after, segments, affectedRanges, noteRanges, description);
             if (edit.snapshot == nullptr || edit.undoAction == nullptr)
-                return controlOpError("INTERNAL", "", "OpenTune did not commit the note edit");
+                return controlOpError("INTERNAL", "", "XM Tune Pro did not commit the note edit");
 
             const auto undoId = controlUndoId(
                 context.instanceShort(), processor.getUndoManager().entryIdOf(edit.undoAction));

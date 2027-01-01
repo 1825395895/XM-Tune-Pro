@@ -164,7 +164,7 @@ Result<JsonValue> applyPlan(ControlOpContext& context, const ControlContentRef& 
         UndoOriginScope originScope(processor.getUndoManager(), UndoOrigin::Control);
         auto* action = TimeGridOps::commit(processor, ref.key, plan, description);
         if (action == nullptr)
-            return controlOpError("INTERNAL", "", "OpenTune did not accept the time grid");
+            return controlOpError("INTERNAL", "", "XM Tune Pro did not accept the time grid");
         const auto undoId =
             controlUndoId(context.instanceShort(), processor.getUndoManager().entryIdOf(action));
         const std::vector<std::string> names{undoActionName(*action)};
@@ -417,12 +417,12 @@ public:
             case OpenTuneAudioProcessor::ReferenceAnalysisPreheatStatus::InvalidContent:
             case OpenTuneAudioProcessor::ReferenceAnalysisPreheatStatus::AnalysisFailed:
                 step.fail({"ANALYSIS_FAILED", "timing_analysis_failed",
-                           "OpenTune's timing analysis of the content failed; no handle was placed", false});
+                           "XM Tune Pro's timing analysis of the content failed; no handle was placed", false});
                 return;
         }
         if (ref.snapshot->referenceFeatures.onsetSeconds.empty()) {
             step.fail({"ANALYSIS_FAILED", "timing_analysis_failed",
-                       "OpenTune's timing analysis found no onset to place a handle at", false});
+                       "XM Tune Pro's timing analysis found no onset to place a handle at", false});
             return;
         }
         seed(context, step, ref);
@@ -455,7 +455,7 @@ private:
         if (!seeded || after == nullptr || !TimeGridOps::isSeeded(after->timeGrid.get())) {
             const bool changed = after != nullptr && after->timeGridRevision != gridBefore;
             step.fail({"ANALYSIS_FAILED", "timing_analysis_failed",
-                       "OpenTune placed no handle in the content's time grid", changed});
+                       "XM Tune Pro placed no handle in the content's time grid", changed});
             return;
         }
         if (after->timeGridRevision == gridBefore) {

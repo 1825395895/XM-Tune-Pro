@@ -82,9 +82,9 @@ std::optional<Error> controlCheckBusy(ControlOpContext& context, ControlBusyScop
     if (busy && busy->pointerDown)
         return controlOpError("BUSY", "pointer_down", "the user is in the middle of a mouse or pen gesture");
     if (busy && busy->modalOpen && scope != ControlBusyScope::DialogDismiss)
-        return controlOpError("BUSY", "modal_open", "a modal dialog is open in OpenTune");
+        return controlOpError("BUSY", "modal_open", "a modal dialog is open in XM Tune Pro");
     if (busy && busy->importRunning)
-        return controlOpError("BUSY", "import_in_progress", "an import started in the OpenTune UI is running");
+        return controlOpError("BUSY", "import_in_progress", "an import started in the XM Tune Pro UI is running");
     if ((exportBusy || (busy && busy->exportRunning))
         && !(jobs != nullptr && jobs->hasCancellableActiveKind("export")))
         return controlOpError("BUSY", "export_in_progress", "an export is running");

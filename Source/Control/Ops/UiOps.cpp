@@ -68,7 +68,7 @@ bool parseDismiss(const JsonValue& params, DismissParams& out, std::string& why)
 Error noEditor()
 {
     return controlOpError("UNSUPPORTED", "no_editor_window",
-                          "ui.bridge describes the OpenTune editor window, and no editor exists");
+                          "ui.bridge describes the XM Tune Pro editor window, and no editor exists");
 }
 
 /** The error for a bridge that cannot serve ui.bridge: no_editor_window without a bridge, capability_missing for a

@@ -251,8 +251,8 @@ public:
                                     "a project file appeared at the target and was not replaced"));
                 return;
             }
-            AppLogger::logNoThrow("control API: project save: OpenTune could not write the project file");
-            fail(step, jobError("IO_ERROR", "write_failed", "OpenTune could not write the project file"));
+            AppLogger::logNoThrow("control API: project save: XM Tune Pro could not write the project file");
+            fail(step, jobError("IO_ERROR", "write_failed", "XM Tune Pro could not write the project file"));
             return;
         }
         const auto target = utf8PathOf(spec_.target);
@@ -457,9 +457,9 @@ public:
                                     "a file appeared at the target and was not replaced"));
                 return;
             }
-            AppLogger::logNoThrow("control API: project copy: OpenTune could not write the project file");
+            AppLogger::logNoThrow("control API: project copy: XM Tune Pro could not write the project file");
             fail(step, jobError("IO_ERROR", "write_failed",
-                                "OpenTune could not copy the project's media or write the project file"));
+                                "XM Tune Pro could not copy the project's media or write the project file"));
             return;
         }
         const auto target = utf8PathOf(target_);
@@ -699,8 +699,8 @@ public:
             return;
         }
         if (!shared_->prepared->ok()) {
-            AppLogger::logNoThrow("control API: project open: OpenTune could not read the project file");
-            fail(step, jobError("IO_ERROR", "read_failed", "OpenTune could not read the file as a project"));
+            AppLogger::logNoThrow("control API: project open: XM Tune Pro could not read the project file");
+            fail(step, jobError("IO_ERROR", "read_failed", "XM Tune Pro could not read the file as a project"));
             return;
         }
         // Cancellable until the file was read and prepared; from here the project is replaced.
@@ -740,8 +740,8 @@ private:
                                     "the project changed while the file was read"));
                 return;
             }
-            AppLogger::logNoThrow("control API: project open: OpenTune could not commit the project");
-            fail(step, jobError("INTERNAL", "", "OpenTune could not commit the project"));
+            AppLogger::logNoThrow("control API: project open: XM Tune Pro could not commit the project");
+            fail(step, jobError("INTERNAL", "", "XM Tune Pro could not commit the project"));
             return;
         }
         // What the owner could not load: its result, mapped to protocol fields.

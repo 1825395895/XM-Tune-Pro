@@ -2868,8 +2868,8 @@ void OpenTuneAudioProcessorEditor::exportAudioRequested(MenuBarComponent::Export
                 ConfirmDialogContent::launch(
                     new ConfirmDialogContent(
                         LOC_RAW("Save Exported Audio"),
-                        LOC_RAW("Save to the OpenTune Exports folder, or choose another location in Files?"),
-                        { { LOC_RAW("OpenTune Exports"), [startExport] { startExport(false); }, true },
+                        LOC_RAW("Save to the XM Tune Pro Exports folder, or choose another location in Files?"),
+                        { { LOC_RAW("XM Tune Pro Exports"), [startExport] { startExport(false); }, true },
                           { LOC_RAW("Choose Location..."), [startExport] { startExport(true); }, false },
                           { LOC(kCancel), nullptr, false } }),
                     &safeThis->contentRoot_);
@@ -2984,7 +2984,7 @@ void OpenTuneAudioProcessorEditor::finishPendingExport(bool succeeded, const juc
     if (succeeded) {
 #if JUCE_IOS
         const auto documents = PlatformFileDialogs::getAppDocumentsDirectory();
-        const auto inAppPath = "OpenTune/" + file.getRelativePathFrom(documents);
+        const auto inAppPath = "XM Tune Pro/" + file.getRelativePathFrom(documents);
         if (pickLocation) {
             IosDocumentPicker::presentExportPicker(file,
                 [safeThis = juce::Component::SafePointer<OpenTuneAudioProcessorEditor>(this), targetName, inAppPath]

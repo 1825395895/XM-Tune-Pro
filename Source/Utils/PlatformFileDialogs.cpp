@@ -130,7 +130,7 @@ void chooseFilesToOpen(const juce::String& title,
             if (!result.failures.isEmpty() && safeParent != nullptr) {
                 ConfirmDialogContent::showMessage(safeParent.getComponent(),
                                                   LOC(kImportFailed),
-                                                  LOC_RAW("These files could not be copied into OpenTune:")
+                                                  LOC_RAW("These files could not be copied into XM Tune Pro:")
                                                       + "\n" + result.failures.joinIntoString("\n"));
             }
             if (!result.files.isEmpty())

@@ -126,9 +126,9 @@ void endInstance(const ControlOpEnvironment& environment, bool discardUnsaved)
         notClosed = "the editor did not close it";
     if (notClosed != nullptr)
         AppLogger::logNoThrow(
-            juce::String("control API: app.quit: the client was told quitting: true, but the OpenTune "
+            juce::String("control API: app.quit: the client was told quitting: true, but the XM Tune Pro "
                          "window was not closed (")
-            + notClosed + "); the control API is stopped and OpenTune keeps running");
+            + notClosed + "); the control API is stopped and XM Tune Pro keeps running");
 }
 
 Result<JsonValue> runQuit(ControlOpContext& context, const QuitParams& params)
@@ -136,7 +136,7 @@ Result<JsonValue> runQuit(ControlOpContext& context, const QuitParams& params)
     auto* bridge = context.bridge();
     if (bridge == nullptr)
         return controlOpError("UNSUPPORTED", "no_editor_window",
-                              "app.quit closes the OpenTune editor window, and no editor exists");
+                              "app.quit closes the XM Tune Pro editor window, and no editor exists");
     if (!bridge->canQuit())
         return controlOpError("UNSUPPORTED", "capability_missing", "the editor does not close its window");
 

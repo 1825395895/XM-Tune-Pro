@@ -222,7 +222,7 @@ ControlJobError exportFailureError(ExportFailure failure, bool atStart = false)
         case StandaloneMediaOperations::ExportFailure::DryStretched:
             return {"NOT_READY", "export_dry_stretched",
                     "a content of the export would be exported uncorrected, but its time grid is stretched and "
-                    "OpenTune has no render to build stretched audio from",
+                    "XM Tune Pro has no render to build stretched audio from",
                     false};
         case StandaloneMediaOperations::ExportFailure::Busy:
             return {"BUSY", "export_in_progress", "an export is running", false};
@@ -246,7 +246,7 @@ ControlJobError exportFailureError(ExportFailure failure, bool atStart = false)
         case StandaloneMediaOperations::ExportFailure::TargetExists:
             return {"ALREADY_EXISTS", "target_exists", "a file exists at the target", false};
         case StandaloneMediaOperations::ExportFailure::WriteFailed:
-            return {"IO_ERROR", "write_failed", "OpenTune could not write the export file", false};
+            return {"IO_ERROR", "write_failed", "XM Tune Pro could not write the export file", false};
         case StandaloneMediaOperations::ExportFailure::None:
             break;
     }

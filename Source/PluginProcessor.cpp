@@ -2256,7 +2256,7 @@ public:
         const juce::String logPath = logFile != juce::File()
             ? logFile.getFullPathName()
             : juce::String("(log file not available)");
-        message_ = "OpenTune runtime initialization failed.\nSee log: " + logPath;
+        message_ = "XM Tune Pro runtime initialization failed.\nSee log: " + logPath;
         setResizable(false, false);
         setSize(520, 120);
     }

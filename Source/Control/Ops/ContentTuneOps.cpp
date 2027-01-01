@@ -141,7 +141,7 @@ Result<JsonValue> runSetKey(ControlOpContext& context, const SetKeyParams& param
     auto commands = context.processor().getContentCommands();
     const auto keyEdit = commands->setDetectedKey(ref.key, params.key);
     if (!keyEdit)
-        return controlOpError("INTERNAL", "", "OpenTune did not accept the key");
+        return controlOpError("INTERNAL", "", "XM Tune Pro did not accept the key");
     const DetectedKey previous = keyEdit->before;
     if (!keyEdit->changed)
         return envelope.committed(context);
@@ -513,7 +513,7 @@ Result<JsonValue> runRegenerate(ControlOpContext& context, const AutoTuneParams&
         UndoOriginScope originScope(processor.getUndoManager(), UndoOrigin::Control);
         auto edit = commands->commitAutoTuneRangesUndoable(ref.key, ranges, generator, scaleSnap, description);
         if (edit.status == ContentAutoTuneRangesCommitResult::Status::CommitFailed)
-            return controlOpError("INTERNAL", "", "OpenTune did not commit the generated notes");
+            return controlOpError("INTERNAL", "", "XM Tune Pro did not commit the generated notes");
         if (edit.status == ContentAutoTuneRangesCommitResult::Status::Committed) {
             // 同一次提交实际使用的规划范围。
             committed = edit.plan->writes;
@@ -599,7 +599,7 @@ Result<JsonValue> runNotesOnly(ControlOpContext& context, const AutoTuneParams& 
     if (params.dryRun) {
         auto patch = commands->planGenerateNotesOnly(*ref.snapshot, generator);
         if (!patch)
-            return controlOpError("INTERNAL", "", "OpenTune's note generator returned no valid result");
+            return controlOpError("INTERNAL", "", "XM Tune Pro's note generator returned no valid result");
         afterNotes = mergeNotesRange(beforeNotes, patch->affectedRange, patch->afterNotesInRange);
     }
     ControlWriteEnvelope envelope(context);
@@ -610,7 +610,7 @@ Result<JsonValue> runNotesOnly(ControlOpContext& context, const AutoTuneParams& 
         // no valid result changes nothing.
         UndoOriginScope originScope(context.processor().getUndoManager(), UndoOrigin::Control);
         if (!commands->generateNotesOnly(ref.key, generator))
-            return controlOpError("INTERNAL", "", "OpenTune's note generator returned no valid result");
+            return controlOpError("INTERNAL", "", "XM Tune Pro's note generator returned no valid result");
         auto committed = controlReadCommittedNotes(context, ref, std::nullopt);
         if (!committed.ok())
             return committed.error();
@@ -695,7 +695,7 @@ Result<JsonValue> runSnapNotes(ControlOpContext& context, const AutoTuneParams& 
             ref.key, plan.notes, plan.correction.segments, plan.correction.writes,
             plan.correction.noteRanges, description);
         if (edit.snapshot == nullptr || edit.undoAction == nullptr)
-            return controlOpError("INTERNAL", "", "OpenTune did not commit the snap");
+            return controlOpError("INTERNAL", "", "XM Tune Pro did not commit the snap");
         afterNotes = edit.snapshot->notes;
         const auto undoId =
             controlUndoId(context.instanceShort(), processor.getUndoManager().entryIdOf(edit.undoAction));

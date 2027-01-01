@@ -174,14 +174,14 @@ std::optional<Error> applyError(const ProcessingPreferenceApplyResult& result)
 {
     switch (result.status) {
         case ProcessingPreferenceApplyResult::Status::F0ModelRejected:
-            return controlOpError("MODEL_UNAVAILABLE", "model_missing", "OpenTune could not switch the pitch model");
+            return controlOpError("MODEL_UNAVAILABLE", "model_missing", "XM Tune Pro could not switch the pitch model");
         case ProcessingPreferenceApplyResult::Status::RuntimeCommandRejected:
             return controlOpError("MODEL_UNAVAILABLE", "backend_change_rejected",
-                                  "OpenTune could not queue the processing configuration change");
+                                  "XM Tune Pro could not queue the processing configuration change");
         case ProcessingPreferenceApplyResult::Status::F0RestoreRejected:
             return controlOpErrorAfterChange(
                 "MODEL_UNAVAILABLE", "backend_change_rejected",
-                "OpenTune could not queue the processing configuration change; the pitch model remains changed because its "
+                "XM Tune Pro could not queue the processing configuration change; the pitch model remains changed because its "
                 "previous selection could not be restored");
         case ProcessingPreferenceApplyResult::Status::Applied:
         case ProcessingPreferenceApplyResult::Status::NoChange:

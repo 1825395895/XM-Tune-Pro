@@ -26,7 +26,7 @@ class OpenTuneAudioProcessor;
 class ControlThreadViolation : public std::runtime_error
 {
 public:
-    ControlThreadViolation() : std::runtime_error("OpenTune state accessed off the message thread") {}
+    ControlThreadViolation() : std::runtime_error("XM Tune Pro state accessed off the message thread") {}
 };
 
 /**

@@ -394,7 +394,7 @@ Result<ControlCommittedNotes> controlReadCommittedNotes(ControlOpContext& contex
                                          "the content cannot be read back after the commit; read it again");
     if (expectedCount && now->notes.size() != *expectedCount)
         return controlOpErrorAfterChange("INTERNAL", "",
-                                         "OpenTune stored another number of notes than the edit gave it; read the "
+                                         "XM Tune Pro stored another number of notes than the edit gave it; read the "
                                          "notes again");
     ControlCommittedNotes committed;
     committed.notes = now->notes;

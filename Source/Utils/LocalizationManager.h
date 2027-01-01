@@ -1036,11 +1036,11 @@ inline juce::String get(Language lang, const char* key)
         { "Drag a note up or down to change its volume.", "Drag a note up or down to change its volume.", "上下拖动音符改变音量。", "ノートを上下にドラッグして音量を変更。", "Перетащите ноту вверх или вниз, чтобы изменить громкость.", "Arrastra una nota arriba o abajo para cambiar su volumen." },
         { "Tap inside a note to split it there.", "Tap inside a note to split it there.", "在音符内点按，从该处切分。", "ノート内をタップしてその位置で分割。", "Коснитесь внутри ноты, чтобы разрезать её в этом месте.", "Toca dentro de una nota para dividirla ahí." },
         { "Save Exported Audio", "Save Exported Audio", "保存导出的音频", "書き出したオーディオを保存", "Сохранение экспортированного аудио", "Guardar audio exportado" },
-        { "Save to the OpenTune Exports folder, or choose another location in Files?", "Save to the OpenTune Exports folder, or choose another location in Files?", "保存到 OpenTune 的 Exports 文件夹，还是在“文件”中选择其他位置？", "OpenTune の Exports フォルダに保存しますか？それとも「ファイル」で別の場所を選びますか？", "Сохранить в папку Exports приложения OpenTune или выбрать другое место в «Файлах»?", "¿Guardar en la carpeta Exports de OpenTune o elegir otra ubicación en Archivos?" },
-        { "OpenTune Exports", "OpenTune Exports", "OpenTune 导出文件夹", "OpenTune の Exports", "Папка OpenTune Exports", "Exports de OpenTune" },
+        { "Save to the XM Tune Pro Exports folder, or choose another location in Files?", "Save to the XM Tune Pro Exports folder, or choose another location in Files?", "保存到 XM Tune Pro 的 Exports 文件夹，还是在“文件”中选择其他位置？", "XM Tune Pro の Exports フォルダに保存しますか？それとも「ファイル」で別の場所を選びますか？", "Сохранить в папку Exports приложения XM Tune Pro или выбрать другое место в «Файлах»?", "¿Guardar en la carpeta Exports de XM Tune Pro o elegir otra ubicación en Archivos?" },
+        { "XM Tune Pro Exports", "XM Tune Pro Exports", "XM Tune Pro 导出文件夹", "XM Tune Pro の Exports", "Папка XM Tune Pro Exports", "Exports de XM Tune Pro" },
         { "Choose Location...", "Choose Location...", "选择位置...", "場所を選択...", "Выбрать место...", "Elegir ubicación..." },
         { "No location was chosen. The file was kept in: ", "No location was chosen. The file was kept in: ", "未选择位置，文件保留在：", "場所が選択されなかったため、ファイルは次の場所に残っています：", "Место не выбрано. Файл сохранён в: ", "No se eligió ubicación. El archivo se conservó en: " },
-        { "These files could not be copied into OpenTune:", "These files could not be copied into OpenTune:", "以下文件无法复制到 OpenTune：", "次のファイルを OpenTune にコピーできませんでした：", "Не удалось скопировать эти файлы в OpenTune:", "No se pudieron copiar estos archivos a OpenTune:" },
+        { "These files could not be copied into XM Tune Pro:", "These files could not be copied into XM Tune Pro:", "以下文件无法复制到 XM Tune Pro：", "次のファイルを XM Tune Pro にコピーできませんでした：", "Не удалось скопировать эти файлы в XM Tune Pro:", "No se pudieron copiar estos archivos a XM Tune Pro:" },
     };
 
     for (const auto& t : translations)

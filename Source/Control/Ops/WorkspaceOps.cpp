@@ -73,7 +73,7 @@ Result<JsonValue> runSetWorkspace(ControlOpContext& context, const WorkspacePara
     auto* bridge = context.bridge();
     if (bridge == nullptr)
         return controlOpError("UNSUPPORTED", "no_editor_window",
-                              "ui.workspace describes the OpenTune editor window, and no editor exists");
+                              "ui.workspace describes the XM Tune Pro editor window, and no editor exists");
     const auto view = bridge->viewState();
     if (!view)
         return controlOpError("UNSUPPORTED", "capability_missing", "the editor does not report its workspace");

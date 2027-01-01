@@ -147,7 +147,7 @@ void ControlDispatcher::execute(const ControlMethod& method, const void* parsed,
             outcome.executed = outcome.error.executed.value_or(method.write);
         }
     } catch (const ControlThreadViolation&) {
-        outcome.error = {"INTERNAL", "", "OpenTune state was reached from a thread other than the main thread"};
+        outcome.error = {"INTERNAL", "", "XM Tune Pro state was reached from a thread other than the main thread"};
         outcome.executed = false;
     } catch (...) {
         logFailure(method.name, "failed with an exception");

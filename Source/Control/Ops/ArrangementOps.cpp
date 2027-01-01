@@ -450,7 +450,7 @@ Error splitIssueError(ControlOpContext& context, const ControlPlacementRef& clip
             return controlOpError("INTERNAL", "", "the content of the clip is not available");
         case PlacementSplitIssue::TimeGridEdited:
             return controlOpError("UNSUPPORTED", "upstream_absent",
-                                  "OpenTune does not split a clip whose time grid was edited");
+                                  "XM Tune Pro does not split a clip whose time grid was edited");
         case PlacementSplitIssue::F0NotReady: {
             const ControlContentRef content{clip.placement.contentKey, controlContentId(context, clip.placement.contentKey),
                                             snapshot};
@@ -543,7 +543,7 @@ Result<JsonValue> runSplit(ControlOpContext& context, const EditParams& params, 
     UndoOriginScope originScope(processor.getUndoManager(), UndoOrigin::Control);
     const auto split = performPlacementSplit(processor, clip.trackId, clip.placement.placementId, plan, outcome);
     if (split.undoEntryId == 0)
-        return controlOpError("UNSUPPORTED", "upstream_absent", "OpenTune did not split the clip at this position");
+        return controlOpError("UNSUPPORTED", "upstream_absent", "XM Tune Pro did not split the clip at this position");
 
     const auto after = controlLivePlacements(context);
     envelope.addRemoved("placement", placementRef(clip.placementId), JsonValue::string(label));
@@ -588,7 +588,7 @@ Result<JsonValue> runMerge(ControlOpContext& context, const EditParams& params, 
     const auto merge = performPlacementMerge(processor, plan, outcome);
     if (merge.undoEntryId == 0)
         return controlOpError("INVALID_ARGUMENT", "merge_not_possible",
-                              "OpenTune did not merge the clips: their keys or their pitch analyses do not join");
+                              "XM Tune Pro did not merge the clips: their keys or their pitch analyses do not join");
 
     const auto after = controlLivePlacements(context);
     addRemoved();
@@ -618,10 +618,10 @@ Result<JsonValue> runDelete(ControlOpContext& context, const EditParams& params,
         UndoOriginScope originScope(processor.getUndoManager(), UndoOrigin::Control);
         deletion = performPlacementDelete(processor, keys, outcomes);
         if (deletion.undoEntryId == 0)
-            return controlOpError("INTERNAL", "", "OpenTune did not delete the clip");
+            return controlOpError("INTERNAL", "", "XM Tune Pro did not delete the clip");
         if (item.clips.size() != outcomes.size())
             return controlOpErrorAfterChange("INTERNAL", "",
-                                             "OpenTune did not delete every clip; read the project again");
+                                             "XM Tune Pro did not delete every clip; read the project again");
     }
 
     // Removed: the clips, then the contents that left with them. deletePlacement()
@@ -748,7 +748,7 @@ Result<JsonValue> runInPlace(ControlOpContext& context, const EditParams& params
     if (applied.refusedAfterChange)
         return controlOpErrorAfterChange(
             "INTERNAL", "",
-            "OpenTune refused one of the ops after earlier ones changed clips; the changes "
+            "XM Tune Pro refused one of the ops after earlier ones changed clips; the changes "
             "made are one undo entry; read the project again");
     const auto after = controlLivePlacements(context);
     describeChanges(envelope, before, after);
@@ -899,7 +899,7 @@ Result<JsonValue> runCopy(ControlOpContext& context, const CopyParams& params)
     const auto copied = performPlacementCopy(processor, requests, copies);
     if (copies.empty())
         return controlOpError("INTERNAL", "",
-                              "OpenTune could not copy the content of a clip or insert the copied clip");
+                              "XM Tune Pro could not copy the content of a clip or insert the copied clip");
 
     // created: the new clips, then their contents; idMap relates every source to its copy.
     const auto after = controlLivePlacements(context);

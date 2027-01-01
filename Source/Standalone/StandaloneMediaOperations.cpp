@@ -244,7 +244,7 @@ struct ImportOperation::State {
         const auto committed = processor.commitPreparedImportAsPlacement(std::move(decoded.prepared),
                                                                        placement, request.focus);
         if (!committed.isValid()) {
-            item.error = makeImportError("INTERNAL", "import_failed", "OpenTune did not accept the clip");
+            item.error = makeImportError("INTERNAL", "import_failed", "XM Tune Pro did not accept the clip");
             return;
         }
 

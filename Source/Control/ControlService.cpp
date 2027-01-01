@@ -115,7 +115,7 @@ void ControlService::startListening()
     // (createEditor, prepareToPlay), so that the services and preferences the API reads exist before
     // the first request. It works without an audio device and without a window.
     if (!processor_.ensureRuntimeInitialized()) {
-        log("control API: not started: the OpenTune runtime could not be initialised");
+        log("control API: not started: the XM Tune Pro runtime could not be initialised");
         return;
     }
 
