@@ -1,6 +1,6 @@
 # XM Tune Pro 1.0.0
 
-[XM Tune Pro](https://github.com/1825395895/XM-Tune-Pro) 永久免费。安装、首次启动、音频处理和工程恢复均无需登录、购买或激活，也不依赖下载工具。
+[XM Tune Pro](https://github.com/1825395895/XM-Tune-Pro) 永久免费。
 
 XM Audio 小名基于 [OpenTune](https://github.com/YuFeng926/OpenTune) 的独立改良版。公开源码用于普通 AU、VST3 和独立版。发行安装包另含未公开的插件格式和宿主集成，本仓无法完整重建发行件。没有安装程序、模型、音频素材或 SDK。
 
