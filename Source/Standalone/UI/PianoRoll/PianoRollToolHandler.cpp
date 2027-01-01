@@ -22,6 +22,24 @@ namespace OpenTune {
 
 namespace {
 
+// 选择只能落在活动片段内。先按投影反算源边界，避免裁切或变速时使用整份素材。
+struct SelectionWindow {
+    double first, last;
+    int left, right;
+    explicit SelectionWindow(const PianoRollToolHandler::PointerView& v)
+        : first(v.timeMap ? v.timeMap->timelineToSource(v.projection.timelineStartSeconds) : 0.0),
+          last(v.timeMap ? v.timeMap->timelineToSource(v.projection.timelineEndSeconds()) : 0.0),
+          left(v.mapper.timeToX(v.projection.timelineStartSeconds)),
+          right(v.mapper.timeToX(v.projection.timelineEndSeconds())) {}
+    bool valid() const { return right > left && last > first; }
+    std::optional<double> at(const PianoRollToolHandler::PointerView& v, int x) const {
+        if (!valid()) return std::nullopt;
+        if (x <= left) return first;
+        if (x >= right) return last;
+        return std::clamp(v.timeMap->xToSource(x), first, last);
+    }
+};
+
 constexpr int kNoteResizeEdgeThresholdPx = 6;
 constexpr float kNotePitchHitToleranceSemitones = 1.0f;
 constexpr double kNoteResizeMinDuration = 0.02;
@@ -167,6 +185,9 @@ PianoRollToolHandler::NoteHitResult PianoRollToolHandler::hitTestNoteAt(
     const std::vector<Note>& notes,
     const juce::MouseEvent& e, const PointerView& view) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return {};
+
     const auto& mapper = view.mapper;
     const float mousePitch = mapper.yToFreq(static_cast<float>(e.y - ctx_.contentOriginY));
     const float mouseMidi = mapper.freqToMidi(mousePitch);
@@ -374,7 +395,7 @@ void PianoRollToolHandler::mouseDown(const juce::MouseEvent& e, const PointerVie
     }
     if (lineOnlyMode_ && currentTool_ == ToolId::Range) {
         const auto timeline = ctx_.getF0Timeline();
-        const auto time = view.xToSource(e.x);
+        const auto time = SelectionWindow(view).at(view, e.x);
         if (!time || timeline.isEmpty()) return;
         syncManualPitchObjects(view);
         auto& state = ctx_.getState().manualPitchObjects;
@@ -2049,6 +2070,9 @@ void PianoRollToolHandler::moveSelectedNotesPitchByKeyboard(int direction, bool 
 
 bool PianoRollToolHandler::hitTestF0Curve(const juce::MouseEvent& e, const PointerView& view, int& frameIndex) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return false;
+
     frameIndex = -1;
     if (e.x < ctx_.getPianoKeyWidth()) return false;
     const auto sourceTime = view.editTimeAt(e.x);
@@ -2073,6 +2097,8 @@ bool PianoRollToolHandler::hitTestF0Curve(const juce::MouseEvent& e, const Point
     const auto& viewMapper = view.mapper;
 
     auto testCandidate = [&](int frame, float frequency) {
+        const SelectionWindow window(view);
+        if (f0tl.timeAtFrame(frame)<window.first || f0tl.timeAtFrame(frame)>=window.last) return;
         if (frequency <= 0.0f) {
             return;
         }
@@ -2117,7 +2143,7 @@ void PianoRollToolHandler::updateF0SelectionDrag(const juce::MouseEvent& e, cons
         return;
     }
 
-    const auto sourceTime = view.xToSource(e.x);
+    const auto sourceTime = SelectionWindow(view).at(view, e.x);
     if (!sourceTime)
         return;
 
@@ -2352,7 +2378,7 @@ void PianoRollToolHandler::beginAreaSelection(const juce::MouseEvent& e, const P
         return;
     }
 
-    const auto sourceTime = view.xToSource(e.x);
+    const auto sourceTime = SelectionWindow(view).at(view, e.x);
     if (!sourceTime)
         return;
 
@@ -2408,6 +2434,9 @@ bool PianoRollToolHandler::hitTestLineEndHandle(const juce::MouseEvent& e,
                                                 const PointerView& view,
                                                 int& noteIndex, bool& isStart) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return false;
+
     if (!view.projection.isValid())
         return false;
     const auto& notes = ctx_.getCommittedNotes();
@@ -2457,6 +2486,9 @@ bool PianoRollToolHandler::hitTestLineModeCurve(const juce::MouseEvent& e,
                                                 const PointerView& view,
                                                 int& noteIndex) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return false;
+
     if (!view.projection.isValid() || !view.editTimeAt(e.x))
         return false;
     const double clickTime = *view.editTimeAt(e.x);
@@ -3068,7 +3100,7 @@ void PianoRollToolHandler::handleSelectDrag(const juce::MouseEvent& e, const Poi
 
     if (ctx_.getState().selection.isSelectingArea) {
         // §8.5 — selection box bounds compared against note.startTime (source time).
-        const auto currentTime = view.xToSource(e.x);
+        const auto currentTime = SelectionWindow(view).at(view, e.x);
         if (!currentTime)
             return;
 
@@ -3095,7 +3127,7 @@ void PianoRollToolHandler::handleSelectDrag(const juce::MouseEvent& e, const Poi
         for (int noteIndex = 0; noteIndex < static_cast<int>(notes.size()); ++noteIndex) {
             const auto& note = notes[static_cast<size_t>(noteIndex)];
             float noteMidi = view.mapper.freqToMidi(note.getAdjustedPitch());
-            bool timeOverlap = (note.endTime > selStartTime && note.startTime < selEndTime);
+            bool timeOverlap = selEndTime > selStartTime && (note.endTime > selStartTime && note.startTime < selEndTime);
             bool pitchOverlap = (noteMidi >= selMinMidi - 0.5f && noteMidi <= selMaxMidi + 0.5f);
             if (timeOverlap && pitchOverlap) {
                 selectedIndices.push_back(noteIndex);
@@ -4642,6 +4674,9 @@ bool PianoRollToolHandler::hitTestManualAnchor(const juce::MouseEvent& e,
                                                const PointerView& view,
                                                int& objectId, int& anchorIndex) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return false;
+
     const auto& state = ctx_.getState().manualPitchObjects;
     double bestDistSq = kManualAnchorHitRadiusPx * kManualAnchorHitRadiusPx;
     int bestObject = -1;
@@ -4704,6 +4739,9 @@ bool PianoRollToolHandler::hitTestManualObjectBody(const juce::MouseEvent& e,
                                                    int& objectId, double* hitTime,
                                                    float* hitFreq, bool* hitGuide) const
 {
+    if (e.x < view.mapper.timeToX(view.projection.timelineStartSeconds)
+        || e.x >= view.mapper.timeToX(view.projection.timelineEndSeconds())) return false;
+
     const auto& state = ctx_.getState().manualPitchObjects;
     constexpr double kBodyHitRadiusPx = kManualObjectBodyHitRadiusPx;
     double bestDist = kBodyHitRadiusPx;
@@ -5155,7 +5193,8 @@ void PianoRollToolHandler::updateTimeSelection(const juce::MouseEvent& e)
 {
     auto& state = ctx_.getState().manualPitchObjects;
     if (state.rangeAnchor < 0) return;
-    const auto time = PointerView(ctx_).xToSource(e.x);
+    const PointerView view(ctx_);
+    const auto time = SelectionWindow(view).at(view, e.x);
     const auto timeline = ctx_.getF0Timeline();
     if (!time || timeline.isEmpty()) return;
     const int edge = timeline.nearestFrameBoundary(*time);
@@ -5188,6 +5227,7 @@ void PianoRollToolHandler::finishManualBoxSelect(const juce::MouseEvent& e)
         std::max(state.boxStart.x, state.boxCurrent.x),
         std::max(state.boxStart.y, state.boxCurrent.y));
     const PointerView view(ctx_);
+    const SelectionWindow window(view);
     if (rect.getWidth() > 2 || rect.getHeight() > 2) {
         for (auto& object : state.objects) {
             if (!state.boxAdditive || !object.selected) {
@@ -5201,6 +5241,8 @@ void PianoRollToolHandler::finishManualBoxSelect(const juce::MouseEvent& e)
             bool hit = false;
             for (const auto& anchor : object.anchors) {
                 const int x = view.sourceToX(anchor.time);
+                if (!window.valid() || x < window.left || x >= window.right
+                    || anchor.time < window.first || anchor.time >= window.last) continue;
                 if (x < rect.getX()) continue;
                 if (x > rect.getRight()) break;
                 const auto inBox = [&](float freq) {
@@ -5498,8 +5540,13 @@ void PianoRollToolHandler::collectF0StretchesInRange(const PointerView& view, co
                                                      double startTime, double endTime, FrameSelection& out)
 {
     if (f0tl.isEmpty()) return;
+    const SelectionWindow window(view);
+    if (!window.valid()) return;
+    startTime = std::max(window.first, startTime);
+    endTime = std::min(window.last, endTime);
+    if (endTime <= startTime) return;
     // 与 F0Timeline::rangeForTimes 一致的端点语义
-    collectF0StretchesInFrames(*view.snapshot, f0tl.frameAtOrBefore(startTime),
+    collectF0StretchesInFrames(*view.snapshot, std::max(f0tl.exclusiveFrameAt(window.first), f0tl.frameAtOrBefore(startTime)),
                                f0tl.exclusiveFrameAt(endTime), out);
 }
 

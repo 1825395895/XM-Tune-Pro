@@ -231,6 +231,12 @@ void PianoRollRenderer::drawUnvoicedFrameBands(juce::Graphics& g,
                                                const RenderContext& ctx,
                                                PlacedContent item)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     if (!ctx.showUnvoicedFrames || item.content.f0Timeline.isEmpty())
         return;
     const auto& pitchSnapshot = item.content.ownerSnapshot->pitchCurve;
@@ -806,6 +812,12 @@ void PianoRollRenderer::drawNotes(juce::Graphics& g,
                                   const RenderContext& ctx,
                                   PlacedContent item)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     const auto& notes = *item.content.displayNotes;
     if (notes.empty()) return;
 
@@ -1039,6 +1051,12 @@ void PianoRollRenderer::drawSelectedNoteHighlights(juce::Graphics& g,
                                                     const std::vector<int>& selectedNoteIndices,
                                                     bool asPlayheadHighlight)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     const auto& notes = *item.content.displayNotes;
     if (notes.empty() || selectedNoteIndices.empty())
         return;
@@ -1171,6 +1189,12 @@ void PianoRollRenderer::drawSelectedNoteHighlights(juce::Graphics& g,
 // ============================================================================
 void PianoRollRenderer::drawTimeGridAnchors(juce::Graphics& g, const RenderContext& ctx, PlacedContent item)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     jassert(item.content.committedSnapshot->timeGrid);
 
     const int contentTop    = ctx.rulerHeight;
@@ -1268,6 +1292,12 @@ void PianoRollRenderer::drawF0SelectionHighlight(juce::Graphics& g,
                                                   const RenderContext& ctx,
                                                   PlacedContent item)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     if (item.content.f0Timeline.isEmpty()) return;
     const auto& pitchSnapshot = item.content.ownerSnapshot->pitchCurve;
     if (!pitchSnapshot || pitchSnapshot->size() == 0) return;
@@ -1377,6 +1407,12 @@ void PianoRollRenderer::drawF0Curve(juce::Graphics& g,
                                      PlacedContent item,
                                      F0VisualCacheStore& f0CacheStore)
 {
+    juce::Graphics::ScopedSaveState scopedClip(g);
+    const auto& regionBounds = item.placement.projection;
+    const int regionLeft = ctx.coords.timeToX(regionBounds.timelineStartSeconds);
+    const int regionRight = ctx.coords.timeToX(regionBounds.timelineEndSeconds());
+    if (regionRight <= regionLeft || !g.reduceClipRegion(regionLeft, 0, regionRight-regionLeft, ctx.height)) return;
+
     if (item.content.f0Timeline.isEmpty())
         return;
 

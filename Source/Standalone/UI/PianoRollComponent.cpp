@@ -2497,6 +2497,9 @@ void PianoRollComponent::drawLineModeHandles(juce::Graphics& g, const PianoRollT
 
     juce::Graphics::ScopedSaveState state(g);
     const auto viewport = getTimelineViewportBounds().translated(0, -rulerHeight_);
+    const int firstX = map.coords.timeToX(map.projection.timelineStartSeconds);
+    const int lastX = map.coords.timeToX(map.projection.timelineEndSeconds());
+    if (lastX <= firstX || !g.reduceClipRegion(firstX, viewport.getY(), lastX-firstX, viewport.getHeight())) return;
     g.reduceClipRegion(viewport);
     const auto mapper = makeViewMapper();
     const auto themeId = UIColors::currentThemeId();
