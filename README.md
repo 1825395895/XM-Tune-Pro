@@ -1,4 +1,4 @@
-# XM Tune Pro 1.0.0
+# XM Tune Pro · macOS 1.0.1 / Windows 1.0.0
 
 [XM Tune Pro](https://github.com/1825395895/XM-Tune-Pro) 永久免费。
 
@@ -14,9 +14,13 @@ XM Audio 小名基于 [OpenTune](https://github.com/YuFeng926/OpenTune) 的独�
 | 节奏、收音及旋律计算 | [ChoirAlignment.h](Source/Plugin/ChoirAlignment.h)、[StudioRhythm.inc](Source/Plugin/StudioRhythm.inc)、[TailTiming.h](Source/Plugin/TailTiming.h) |
 | 曲线优化 | [ChoirContour.h](Source/Standalone/UI/PianoRoll/ChoirContour.h) |
 
-2026-12-31 改名为 XM Tune Pro，版本仍为 1.0.0。基于 OpenTune 1.8.13 的 XM OTKey 改良分支，包含多声部编辑、分组、按键操作、显式音高写入后的异步结果保护、过期提示清理和收音边界重复对齐修正。产品独立编号为 1.0.0。保留 XmAu / XOt1。独立版沿用改名前的设置目录，macOS 外部编辑保留旧应用查找路径。OpenTune 与 OpenDyne 在编辑器中也表示两种编辑模式。公开工程将依赖移至仓外，整理 JUCE 补丁、独立测试脚本及个别测试注释。
+2026-12-31 改名为 XM Tune Pro。基于 OpenTune 1.8.13 的 XM OTKey 改良分支，包含多声部编辑、分组、按键操作、显式音高写入后的异步结果保护、过期提示清理和收音边界重复对齐修正。更名时产品独立编号为 1.0.0。保留 XmAu / XOt1。独立版沿用改名前的设置目录，macOS 外部编辑保留旧应用查找路径。OpenTune 与 OpenDyne 在编辑器中也表示两种编辑模式。公开工程将依赖移至仓外，整理 JUCE 补丁、独立测试脚本及个别测试注释。
 
-## 在 Apple 芯片 Mac 上构建 VST3
+## macOS 1.0.1 的共享模型
+
+普通 AU、VST3 和独立版共用一份模型。两份权重与 1.0.0 相同，只改变部署位置与校验方式。运行时仅从 `/Library/Application Support/XM Audio/XM Tune Pro/Models/1.0.1` 读取 `fcpe.onnx`（43,340,548 字节）和 `hifigan.onnx`（56,616,643 字节）。从 `XM Audio` 至版本目录的各级目录需为 root:wheel、0755，文件为 root:wheel、0644，不得使用链接。缺失、权限异常或摘要不匹配时请修复安装，程序不会改读旧包、工作目录或用户目录。旧版仍依赖组件内的模型，升级或回退请保留完整原组件，勿单独删改其资源。
+
+## 在 Apple 芯片 Mac 上构建 AU、VST3 和独立版
 
 需要 Xcode 命令行工具、Python 3.9 以上、Git、CMake 3.22 以上和 Ninja。以下命令在源码根目录用 Bash 执行。依赖和产物放在一次性工作目录，按各自条款取得。先检查本地磁盘空间和网络访问权限。
 
@@ -34,21 +38,21 @@ python3 scripts/prepare-juce.py "$XM_DEPS/JUCE-master"
 
 按 [资源清单](scripts/resources.sha256) 单独取得 OpenTune 上游公开资源，保持目录结构。另备 r8brain-free-src-master 至 ThirdParty，含 LICENSE。将干净的 [JUCE 8.0.12](https://github.com/juce-framework/JUCE/releases/tag/8.0.12) 核心模块及构建工具放在 `$XM_DEPS/JUCE-master`，仅需普通格式，无需其他格式专有 SDK。准备脚本校验并应用两个补丁。将 ONNX Runtime 1.20.0 放在 `$XM_DEPS/ThirdParty/onnxruntime-osx-universal2-1.20.0`，含 include、lib、LICENSE 和 ThirdPartyNotices.txt，或指定 `-DONNXRUNTIME_ROOT=绝对路径`。
 
-准备以下两个外部模型，路径相对 `$XM_DEPS`。构建会将模型复制到本地插件。模型、字体和采样的再分发需单独核实。
+准备以下两个外部模型，路径相对 `$XM_DEPS`。Mac 编译不嵌入模型，暂存时才需要这两个输入。模型、字体和采样的再分发需单独核实。
 
 - [FCPE 导出文件](https://raw.githubusercontent.com/KCKT0112/HachiTune/d68808c37dede264d80d2d1050dce27af34ad654/Resources/models/fcpe.onnx) 存为 `models/fcpe.onnx`，SHA-256 为 `013b507acd406de122b61ee497300ac6be082511101bc2136b886e48d9737e5d`。
-- 解开 [OpenVPI 的 2025.02 声码器包](https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.oudep)，放到 `pc_nsf_hifigan_44.1k_ONNX/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.onnx`，SHA-256 为 `b297c0c790dbcfe6b2123d87cc20bf8718969f91ffa3170a198c8fb53686155d`。
+- 按 ZIP 解开 [OpenVPI 的 2025.02 声码器包](https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.oudep)，将包内的 ONNX 文件放到 `pc_nsf_hifigan_44.1k_ONNX/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.onnx`，SHA-256 为 `b297c0c790dbcfe6b2123d87cc20bf8718969f91ffa3170a198c8fb53686155d`。
 
 ```bash
 cmake -S . -B "$b" -G Ninja -DXM_DEPS="$XM_DEPS" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DOPENTUNE_BUILD_TESTS=ON
-cmake --build "$b" --target OpenTunePlayHeadStateTests OpenTuneVst3ProcessorStateCodecTests OpenTuneStandaloneProcessorStateCodecTests OpenTune_VST3 -j 5
+cmake --build "$b" --target OpenTunePlayHeadStateTests OpenTuneVst3ProcessorStateCodecTests OpenTuneStandaloneProcessorStateCodecTests OpenTune_VST3 OpenTuneAU_AU OpenTuneStandalone_Standalone -j 5
 python3 Tests/CheckMacIdentity.py "$b"
 ctest --test-dir "$b" -R 'PlayHeadStateTests|ProcessorStateCodecTests' --output-on-failure
 ```
 
-产物在 `$b/OpenTune_artefacts/Release/VST3/`。同一配置也可构建 `OpenTuneAU_AU` 和 `OpenTuneStandalone_Standalone`。以上检查覆盖宿主标识、播放头和两类状态编解码。
+产物分别位于 `$b` 下的 `OpenTuneAU_artefacts/Release/AU/`、`OpenTune_artefacts/Release/VST3/` 和 `OpenTuneStandalone_artefacts/Release/Standalone/`。以上检查覆盖宿主标识、播放头和两类状态编解码。
 
 ## 替换和重新链接 SoundTouch
 
@@ -69,15 +73,21 @@ cmake --build "$work/relink" --target OpenTune_VST3 -j 4
 [构建脚本](scripts/build-desktop.py) 使用全新 Ninja 目录，按所选组件检查 12 个 SoundTouch 实现文件的实际编译路径。参数 `vst`、`au`、`app` 分别对应 VST3、AU 和独立版。macOS 默认当前架构，添加 `--universal` 构建 x86_64 和 arm64，目标系统最低为 macOS 12。测试目标另用前面的 CMake 命令。
 
 ```bash
-python3 scripts/build-desktop.py "$XM_DEPS" "$work/mac" vst au app -j 4
-python3 scripts/stage.py mac "$work/mac" "$XM_DEPS" "$work/root" vst au app
+# 复用上文的三件产物。单独构建时可改用以下两行。
+# b="$work/mac"
+# python3 scripts/build-desktop.py "$XM_DEPS" "$b" vst au app -j 4
+python3 scripts/stage.py mac "$b" "$XM_DEPS" "$work/root" vst au app
 python3 scripts/install-control.py mac "$work/root"
 (cd "$work/root" && shasum -a 256 -c ../root.sha256)
 ```
 
+暂存脚本将声码器改名为 `hifigan.onnx`，把两个文件各复制一次到 `$work/root` 下对应的共享路径并核对 SHA-256。暂存不改变所有者，运行前需由管理员在测试系统按上面的路径、属主和权限部署共享文件。仅暂存无法启用推理。
+
 暂存目录按 Applications、Library/Audio/Plug-Ins/VST3 和 Library/Audio/Plug-Ins/Components 布局，更新 AU 标识。控制脚本用 pkgbuild 分析生成 root.plist 与 root.sha256。组件不自动重定位，采用 upgrade，版本和兼容性需在安装前单独检查。暂存过程中修改了元数据，不保留原有签名有效性的假设。无需运行安装器即可检查这些输出。
 
-### Windows x64
+### Windows x64 1.0.0
+
+复现现有 Windows 版请使用[对应源码快照](https://github.com/1825395895/XM-Tune-Pro/tree/9563d689e9e3a06dd3538d7075d8f8d9122c13b7)。Windows 仍将模型放在各自模块旁的 `models` 目录，以上 Mac 共享目录和版本变更不适用。
 
 在 Visual Studio x64 原生工具命令行准备 MSVC 19.44、Windows SDK 10.0.26100.0、CMake 3.31、Ninja 1.11 和 Python 3.13。沿用前述资源、JUCE 补丁、r8brain 和两个模型。将以下包解压到 `XM_DEPS` 的 ThirdParty 子目录，保留所列目录及各包原始许可。
 

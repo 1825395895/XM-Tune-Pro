@@ -45,7 +45,12 @@ endif()
 # ==============================================================================
 # Project Definition
 # ==============================================================================
-project(OpenTune VERSION 1.0.0 LANGUAGES CXX C)
+if(OPENTUNE_MACOS)
+    set(XM_VERSION 1.0.1)
+else()
+    set(XM_VERSION 1.0.0)
+endif()
+project(OpenTune VERSION ${XM_VERSION} LANGUAGES CXX C)
 
 # 产品版本串：上面的数值核心供给版本码与资源（必须纯数字），产品串携带
 # 预发布限定符，用于 Control API 自报、启动日志、工程持久化与安装包标识。
@@ -624,10 +629,11 @@ file(GLOB OPENTUNE_CURSOR_ASSETS CONFIGURE_DEPENDS
     "${XM_DEPS}/Resources/UI/cursors/*.png")
 list(SORT OPENTUNE_CURSOR_ASSETS)
 
+configure_file(Resources/About/about.md Resources/About/about.md @ONLY)
 juce_add_binary_data(OpenTuneResources
     SOURCES
         "${XM_DEPS}/Resources/Fonts/HONORSansCN-Medium.ttf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/Resources/About/about.md"
+        "${CMAKE_CURRENT_BINARY_DIR}/Resources/About/about.md"
         "${XM_DEPS}/Resources/PianoSamples-mp3/piano_21.mp3"
         "${XM_DEPS}/Resources/PianoSamples-mp3/piano_22.mp3"
         "${XM_DEPS}/Resources/PianoSamples-mp3/piano_23.mp3"
@@ -1507,18 +1513,6 @@ elseif(APPLE)
         COMMENT "Copying ONNX Runtime dylib to app bundle Frameworks (removing stale versions)..."
     )
 
-    add_custom_command(TARGET OpenTuneStandalone_Standalone POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_BUNDLE_DIR:OpenTuneStandalone_Standalone>/Contents/Resources/models"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${HIFIGAN_MODEL_COMMUNITY}"
-            "$<TARGET_BUNDLE_DIR:OpenTuneStandalone_Standalone>/Contents/Resources/models/hifigan.onnx"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${FCPE_MODEL}"
-            "$<TARGET_BUNDLE_DIR:OpenTuneStandalone_Standalone>/Contents/Resources/models/fcpe.onnx"
-        COMMENT "Copying AI models to app bundle Resources..."
-    )
-
     if(NOT XM_MAC_NO_DEMO)
         add_custom_command(TARGET OpenTuneStandalone_Standalone POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory
@@ -1562,18 +1556,6 @@ if(APPLE AND TARGET OpenTuneAU_AU)
             "${ONNXRUNTIME_DYLIB}"
             "$<TARGET_BUNDLE_DIR:OpenTuneAU_AU>/Contents/Frameworks/"
         COMMENT "Copying ONNX Runtime dylib to AU component Frameworks (removing stale versions)..."
-    )
-
-    add_custom_command(TARGET OpenTuneAU_AU POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_BUNDLE_DIR:OpenTuneAU_AU>/Contents/Resources/models"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${HIFIGAN_MODEL_COMMUNITY}"
-            "$<TARGET_BUNDLE_DIR:OpenTuneAU_AU>/Contents/Resources/models/hifigan.onnx"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${FCPE_MODEL}"
-            "$<TARGET_BUNDLE_DIR:OpenTuneAU_AU>/Contents/Resources/models/fcpe.onnx"
-        COMMENT "Copying AI models to AU component Resources..."
     )
 
 endif()
@@ -1643,19 +1625,6 @@ if(TARGET OpenTune_VST3)
                 "${ONNXRUNTIME_DYLIB}"
                 "$<TARGET_BUNDLE_DIR:OpenTune_VST3>/Contents/Frameworks/"
             COMMENT "Copying ONNX Runtime dylib to VST3 bundle Frameworks (removing stale versions)..."
-        )
-
-        # AI Models → Contents/Resources/models/
-        add_custom_command(TARGET OpenTune_VST3 POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_BUNDLE_DIR:OpenTune_VST3>/Contents/Resources/models"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${HIFIGAN_MODEL_COMMUNITY}"
-                "$<TARGET_BUNDLE_DIR:OpenTune_VST3>/Contents/Resources/models/hifigan.onnx"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${FCPE_MODEL}"
-                "$<TARGET_BUNDLE_DIR:OpenTune_VST3>/Contents/Resources/models/fcpe.onnx"
-            COMMENT "Copying AI models to VST3 bundle Resources..."
         )
 
     endif()

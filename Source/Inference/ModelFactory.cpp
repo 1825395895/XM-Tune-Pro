@@ -12,6 +12,8 @@
 #include <dml_provider_factory.h>
 #endif
 
+#include "../Utils/XMSharedModels.h"
+
 namespace OpenTune {
 
 namespace {
@@ -54,18 +56,29 @@ ModelFactory::F0ExtractorResult ModelFactory::createF0Extractor(
     AccelerationDetector::BackendSelection backend)
 {
     const auto modelPath = model.file.getFullPathName().toStdString();
+#if !JUCE_MAC
     if (!model.file.existsAsFile()) {
         return F0ExtractorResult::failure(ErrorCode::ModelNotFound,
             "F0 model file: " + modelPath);
     }
 
+#endif
     try {
         // Every session for this extraction, including the CPU retry, uses these same weights.
         juce::MemoryBlock weights;
+#if JUCE_MAC
+        {
+            std::vector<unsigned char> verified;
+            if (!XMSharedModels::verify(XMSharedModels::Model::fcpe, modelPath, &verified))
+                return F0ExtractorResult::failure(ErrorCode::ModelLoadFailed, XMSharedModels::repair);
+            weights.append(verified.data(), verified.size());
+        }
+#else
         if (!model.file.loadFileAsData(weights)) {
             return F0ExtractorResult::failure(ErrorCode::ModelLoadFailed,
                 "Could not read F0 model: " + modelPath);
         }
+#endif
         if (weights.getSize() != static_cast<size_t>(model.bytes)
             || model.file.getSize() != model.bytes || model.file.getLastModificationTime() != model.writeTime) {
             return F0ExtractorResult::failure(ErrorCode::ModelLoadFailed,
@@ -153,8 +166,12 @@ F0ModelVersion ModelFactory::resolveF0ModelVersion(F0ModelType type, const std::
 
 bool ModelFactory::isModelAvailable(F0ModelType type, const std::string& modelDir) {
     std::string path = getModelPath(type, modelDir);
+#if JUCE_MAC
+    return XMSharedModels::verify(XMSharedModels::Model::fcpe, path);
+#else
     juce::File file(path);
     return file.existsAsFile();
+#endif
 }
 
 // ==============================================================================

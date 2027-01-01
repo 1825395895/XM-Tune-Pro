@@ -4,7 +4,7 @@
  * ModelPathResolver - 模型路径解析器
  *
  * 负责解析 ONNX Runtime 动态库路径和模型目录路径。
- * macOS 的 Standalone、VST3 和 AU 均严格从各自 bundle 的 Contents/Resources/models 加载模型。
+ * macOS 仅使用系统级、按版本隔离的共享模型。
  * Windows/其他平台查找顺序：模块同级 models > ../Resources/models > 全局应用目录下的 OpenTune/models
  * > 公共应用数据目录下的 OpenTune/models > 工作目录下的 models > 可执行文件同级 models。
  */
@@ -27,6 +27,7 @@
 
 #include <string>
 #include <juce_core/juce_core.h>
+#include "XMSharedModels.h"
 
 namespace OpenTune {
 
@@ -85,16 +86,10 @@ public:
     }
 
     static std::string getModelsDirectory() {
-        const juce::File moduleFile = getCurrentModuleFile();
 #if JUCE_MAC
-        if (moduleFile.getFullPathName().isEmpty()) {
-            return {};
-        }
-
-        return moduleFile.getParentDirectory().getParentDirectory()
-            .getChildFile("Resources").getChildFile("models")
-            .getFullPathName().toStdString();
+        return XMSharedModels::directory;
 #else
+        const juce::File moduleFile = getCurrentModuleFile();
         const auto moduleDir = moduleFile.getParentDirectory();
 
         juce::File modelsDir = moduleDir.getChildFile("models");

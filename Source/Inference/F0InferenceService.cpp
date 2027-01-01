@@ -9,6 +9,8 @@
 #include <condition_variable>
 #include <mutex>
 
+#include "../Utils/XMSharedModels.h"
+
 namespace OpenTune {
 
 class F0InferenceService::Impl {
@@ -26,7 +28,11 @@ public:
 
         if (!ModelFactory::isModelAvailable(initialModel, modelDir)) {
             if (errorMessage != nullptr)
+#if JUCE_MAC
+                *errorMessage = XMSharedModels::repair;
+#else
                 *errorMessage = "F0 model file not found: " + ModelFactory::getModelPath(initialModel, modelDir);
+#endif
             AppLogger::error("[F0InferenceService] F0 model not available: "
                 + juce::String(ModelFactory::getModelPath(initialModel, modelDir)));
             return false;
@@ -109,6 +115,10 @@ public:
 
 
         // 未命中仍由工厂按原请求加载并报告文件缺失或版本变化。
+#if JUCE_MAC
+        if (extractor_ && !XMSharedModels::verify(XMSharedModels::Model::fcpe, model.file.getFullPathName().toStdString()))
+            return Result<std::vector<float>>::failure(ErrorCode::ModelLoadFailed, XMSharedModels::repair);
+#endif
         auto extractor = std::move(extractor_);
         if (!extractor || !sameConfig(extractorConfig_, config) || !(extractorModel_ == model)
             || (requestedModel != nullptr && (!model.file.existsAsFile()
@@ -249,7 +259,11 @@ public:
 
         if (!ModelFactory::isModelAvailable(type, modelDir_)) {
             if (errorMessage != nullptr)
+#if JUCE_MAC
+                *errorMessage = XMSharedModels::repair;
+#else
                 *errorMessage = "F0 model file not found: " + ModelFactory::getModelPath(type, modelDir_);
+#endif
             AppLogger::error("[F0InferenceService] F0 model not available: "
                 + juce::String(ModelFactory::getModelPath(type, modelDir_)));
             return false;

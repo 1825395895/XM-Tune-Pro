@@ -13,7 +13,7 @@ def check(actual, expected):
 
 root = Path(sys.argv[1]) / "OpenTune_artefacts"
 name = "XM Tune Pro"
-version = "1.0.0"
+version = "1.0.1"
 bundle = root / "Release" / "VST3" / (name + ".vst3") / "Contents"
 info = plistlib.loads((bundle / "Info.plist").read_bytes())
 for key, value in {

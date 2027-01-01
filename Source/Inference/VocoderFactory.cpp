@@ -10,6 +10,8 @@
 #include <string>
 #include <utility>
 
+#include "../Utils/XMSharedModels.h"
+
 namespace OpenTune {
 
 VocoderCreationResult VocoderFactory::create(
@@ -91,6 +93,14 @@ VocoderCreationResult VocoderFactory::create(
             AppLogger::info("[VocoderFactory] Creating CoreML vocoder...");
         }
 
+#if JUCE_MAC
+        std::vector<unsigned char> verified;
+        if (!XMSharedModels::verify(XMSharedModels::Model::hifigan, modelPath, &verified))
+            return VocoderCreationResult::failure(XMSharedModels::repair);
+        auto createSession = [&env, &verified](Ort::SessionOptions& options) {
+            return std::make_unique<Ort::Session>(env, verified.data(), verified.size(), options);
+        };
+#else
         auto createSession = [&env, &modelPath](Ort::SessionOptions& options) {
 #ifdef _WIN32
             juce::String jucePath(modelPath);
@@ -101,6 +111,7 @@ VocoderCreationResult VocoderFactory::create(
 #endif
         };
 
+#endif
         std::unique_ptr<Ort::Session> session;
         try {
             session = createSession(sessionOptions);

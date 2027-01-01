@@ -30,7 +30,23 @@ def check_models(directory):
             raise ValueError(name)
 
 
-def mac(build, deps, output, component):
+def mac_models(deps, output):
+    target = output / 'Library/Application Support/XM Audio/XM Tune Pro/Models/1.0.1'
+    sources = {
+        'fcpe.onnx': deps / 'models/fcpe.onnx',
+        'hifigan.onnx': deps / 'pc_nsf_hifigan_44.1k_ONNX/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.onnx',
+    }
+    for name, source in sources.items():
+        if source.is_symlink() or not source.is_file():
+            raise ValueError('模型必须是普通文件 ' + str(source))
+        copy(source, target / name)
+        (target / name).chmod(0o644)
+    check_models(target)
+    for folder in (target, *tuple(target.parents)[:3]):
+        folder.chmod(0o755)
+
+
+def mac(build, output, component):
     target, fmt, parent, suffix = MAC[component]
     name = NAME + suffix
     source = build / (target + '_artefacts') / 'Release' / fmt / name
@@ -40,21 +56,22 @@ def mac(build, deps, output, component):
     shutil.copytree(source, dest)
     contents = dest / 'Contents'
     res = contents / 'Resources'
-    check_models(res / 'models')
+    if (res / 'models').exists() or any(contents.rglob('*.onnx')):
+        raise ValueError('组件含旧模型，请在空目录重新构建')
     if not (res / 'Notices/LICENSES/soundtouch.LGPL-2.1.txt').is_file():
         raise ValueError('缺少 SoundTouch 声明')
     info = contents / 'Info.plist'
     data = plistlib.loads(info.read_bytes())
-    if data['CFBundleShortVersionString'] != '1.0.0' or data['CFBundleVersion'] != '1.0.0':
+    if data['CFBundleShortVersionString'] != '1.0.1' or data['CFBundleVersion'] != '1.0.1':
         raise ValueError('版本不匹配')
     if component == 'au':
         audio = data['AudioComponents'][0]
-        if (audio['type'], audio['subtype'], audio['version']) != ('aufx', 'XOt1', 65536):
+        if (audio['type'], audio['subtype'], audio['version']) != ('aufx', 'XOt1', 65537):
             raise ValueError('AU 标识不匹配')
         audio['tags'] = ['Effect']
         data['CFBundleIdentifier'] = 'cn.xmaudio.xmopentune.au'
-    data.update(XMBuildLabel='XM-1.0.0', XMEdition='XM-Alignment',
-                CFBundleGetInfoString=NAME + ' 1.0.0')
+    data.update(XMBuildLabel='XM-1.0.1', XMEdition='XM-Alignment',
+                CFBundleGetInfoString=NAME + ' 1.0.1')
     info.write_bytes(plistlib.dumps(data))
 
 
@@ -112,9 +129,11 @@ def main():
     out.mkdir()
     if args.system == 'win':
         windows_notices(args.deps, out / 'XM Audio/XM Tune Pro/Docs/Licenses')
+    else:
+        mac_models(args.deps, out)
     for component in dict.fromkeys(args.components):
         if args.system == 'mac':
-            mac(args.build, args.deps, out, component)
+            mac(args.build, out, component)
         else:
             windows(args.build, out, component)
 
